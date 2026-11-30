@@ -54,24 +54,18 @@ CI skips a push or pull request that changes only documentation (Markdown, SVG, 
 
 From the security audit:
 
-* **Any vsock peer reaches the helper** (medium; high on Windows if confirmed): neither helper checks the peer's CID, so a process in the guest that can connect to the guest's own CID (Windows `viosock` loops back; Linux with `vsock_loopback` loaded; macOS unknown) gets the helper's rights: root, `sudo`, or the elevated administrator. Accept only CID 2, the host.
-* **The Windows helper's folder is likely writable by any user** (medium, to verify with `icacls`): `C:\terrarium` inherits Authenticated Users' modify right from `C:\`, and its helper runs elevated at every logon. `SetupComplete.cmd` should reset its ACL.
 * **The Windows install's result is read by mounting the guest's boot disk** (medium): the host mounts a file system the guest wrote, and reads `install.log`, which could be a symlink. Read the FAT volume in-process, or report the result on the console as the Alpine install does.
 * **`--password` is in `__serve`'s arguments** (medium with other accounts on the Mac): `ps` shows it to them. Pass it in a 0600 file in `vms/<id>/`, which would also allow `start --password -`.
 * **A small image can fill the disk** (low): a qcow2's tables can point every cluster at one data cluster, and `.xz` and `.gz` expand too; `pull` should check free space.
 * **A crafted Windows ISO crashes or stalls media building** (low): a WIM offset with its top bit set traps, and the edition regex is quadratic on unclosed tags.
 * **The macOS install's SSH trusts any host key and the newest lease for the MAC** (low): a VM on the NAT network that spoofs the address gets the password. Pin the key on first use in `vms/<id>/`, and use `Networks.lease`'s unexpired, in-subnet lease.
 * **Guest-controlled files grow without limit** (low): `console.log`, `logs` (read whole), and `get`.
-* **A guest user can serve port 4242 while the helper is down** (low): Alpine's OpenRC service does not restart it.
-* **`put` and `get` follow symlinks as the helper** (low), and **`put` sets the mode, setuid included, before the data arrives** (low).
-* **The helper allocates a frame's declared length before reading it, with no limit on connections or a read timeout** (low).
-* **Windows commands inherit the helper's sockets** (low): set them not inheritable.
 * **Layer bundles and the Windows ISO's `install.wim` may be symlinks** (low): a layer from elsewhere could hand the guest a host file as a disk. Require regular files.
 * **Saving into a world-writable directory** (low): the partial bundle's name is predictable and its files 0644, and lock files are opened without `O_NOFOLLOW`.
 * **The support directory takes the umask** (low): fine under `~/Library` (0700), not under a shared `TERRARIUM_SUPPORT`; make it 0700.
 * **Guest text reaches the terminal unfiltered** (low): strip control characters from the error and log text terrarium prints itself; `exec` output stays raw.
 * **CI** (low): actions pinned by tag, not commit; no `permissions:` block; Zig from Homebrew, unpinned.
-* **Hardening**: the control socket could check `getpeereid`; the extracted virtio-win drivers are not checked again after their ISO's hash; the helper's instance ID should be 16 hex digits; the Alpine install's `echo` of the password should be `printf`.
+* **Hardening**: the control socket could check `getpeereid`; the extracted virtio-win drivers are not checked again after their ISO's hash; the Alpine install's `echo` of the password should be `printf`.
 
 From the documentation audit:
 

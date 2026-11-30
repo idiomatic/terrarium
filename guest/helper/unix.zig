@@ -58,9 +58,11 @@ pub fn main(init: std.process.Init) !void {
     while (true) {
         // Close-on-exec from the start where the OS can, so a command spawned meanwhile cannot hold the connection open
         // and hide a host's hang-up.
+        var peer: VsockAddress = undefined;
+        var peer_length: c.socklen_t = @sizeOf(VsockAddress);
         const connection = switch (builtin.os.tag) {
-            .linux => c.accept4(listener, null, null, c.SOCK.CLOEXEC),
-            else => c.accept(listener, null, null),
+            .linux => c.accept4(listener, @ptrCast(&peer), &peer_length, c.SOCK.CLOEXEC),
+            else => c.accept(listener, @ptrCast(&peer), &peer_length),
         };
         if (connection < 0) {
             // A lasting failure (out of descriptors) would otherwise spin.
@@ -69,6 +71,10 @@ pub fn main(init: std.process.Init) !void {
             continue;
         }
         closeOnExec(connection);
+        if (peer_length < @offsetOf(VsockAddress, "cid") + 4 or peer.cid != protocol.host_cid) {
+            _ = c.close(connection);
+            continue;
+        }
         connections.concurrent(init.io, serve, .{ init.io, connection }) catch {
             _ = c.close(connection);
             backOff(init.io);
@@ -179,15 +185,14 @@ fn put(io: std.Io, arena: std.mem.Allocator, fd: c.fd_t, payload: []const u8) vo
     const number = puts.fetchAdd(1, .monotonic);
     const partial = std.fmt.allocPrint(arena, "{s}.terrarium-partial.{s}.{d}", .{ request.path, &instance, number }) catch return;
     const mode: posix.mode_t = @intCast(request.mode & 0o7777);
-    const file = std.Io.Dir.createFileAbsolute(io, partial, .{ .exclusive = true, .permissions = .fromMode(mode) }) catch |err|
+    // Only the helper's user can open the partial file; the mode is applied once the data is in.
+    const file = std.Io.Dir.createFileAbsolute(io, partial, .{ .exclusive = true, .permissions = .fromMode(0o600) }) catch |err|
         return failWith(arena, fd, "cannot write", request.path, err);
     var finished = false;
     defer if (!finished) {
         file.close(io);
         std.Io.Dir.deleteFileAbsolute(io, partial) catch {};
     };
-    // The mode is applied as given, not through the umask.
-    file.setPermissions(io, .fromMode(mode)) catch {};
     const buffer = arena.alloc(u8, protocol.data_limit) catch return writeFrame(fd, protocol.error_kind, "out of memory") catch {};
     while (true) {
         var header: [5]u8 = undefined;
@@ -200,6 +205,8 @@ fn put(io: std.Io, arena: std.mem.Allocator, fd: c.fd_t, payload: []const u8) vo
         readExact(fd, buffer[0..length]) catch return;
         file.writeStreamingAll(io, buffer[0..length]) catch |err| return failWith(arena, fd, "cannot write", request.path, err);
     }
+    // The mode is applied as given, not through the umask.
+    file.setPermissions(io, .fromMode(mode)) catch |err| return failWith(arena, fd, "cannot set the mode of", request.path, err);
     finished = true;
     file.close(io);
     std.Io.Dir.renameAbsolute(partial, request.path, io) catch |err| {

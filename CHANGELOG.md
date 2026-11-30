@@ -7,6 +7,21 @@
 * `pull` of a tar archive whose one file was named like a `tar` option (such as
   `--use-compress-program=…`) ran a program of the archive's choosing on the
   Mac; the name is now always taken as a name
+* the guest helper served any vsock peer, so a process inside the guest that
+  reached it through vsock loopback (Windows' `viosock` allows it; Linux with
+  `vsock_loopback` loaded) ran commands with its rights (root, or the elevated
+  administrator); it now serves only the host
+* a Windows install left `C:\terrarium`, whose helper runs elevated, changeable
+  by any signed-in user; `SetupComplete.cmd` now limits it to SYSTEM and
+  Administrators. Layers keep the helper and folder they were saved with:
+  replace the helper and run `icacls C:\terrarium /inheritance:r /grant:r
+  *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F *S-1-5-32-545:(OI)(CI)RX`
+* the Windows helper's sockets were inherited by the commands it ran
+* `put` gave a file its mode, setuid included, before its data was in; the
+  partial file is now readable only by the helper's user until then
+* Alpine's helper service is supervised, so a helper that exits is started
+  again and its port is not left for another program
+* a helper's instance ID is accepted only as 16 hex digits
 
 ## 0.5.0 (2026-11-23)
 

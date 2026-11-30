@@ -22,6 +22,9 @@ pub const port: u32 = 4242;
 pub const version = "1";
 pub const max_frame = 16 << 20;
 pub const any_cid: u32 = 0xFFFFFFFF;
+/// The host's CID. The helper serves only the host: a process in the guest can reach its port through vsock loopback
+/// (the guest's own CID, or 1), and would get the helper's rights.
+pub const host_cid: u32 = 2;
 
 pub const hello_kind = 0x00;
 pub const exec_kind = 0x01;

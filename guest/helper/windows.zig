@@ -22,6 +22,7 @@ extern "ws2_32" fn accept(s: Socket, address: ?*anyopaque, length: ?*c_int) call
 extern "ws2_32" fn recv(s: Socket, buffer: [*]u8, length: c_int, flags: c_int) callconv(winapi) c_int;
 extern "ws2_32" fn send(s: Socket, buffer: [*]const u8, length: c_int, flags: c_int) callconv(winapi) c_int;
 extern "ws2_32" fn closesocket(s: Socket) callconv(winapi) c_int;
+extern "kernel32" fn SetHandleInformation(handle: usize, mask: u32, flags: u32) callconv(winapi) c_int;
 
 extern "kernel32" fn CreateFileW(name: [*:0]const u16, access: u32, share: u32, security: ?*anyopaque, creation: u32, flags: u32, template: ?*anyopaque) callconv(winapi) ?*anyopaque;
 extern "kernel32" fn DeviceIoControl(handle: ?*anyopaque, code: u32, in: ?*anyopaque, in_size: u32, out: ?*anyopaque, out_size: u32, returned: *u32, overlapped: ?*anyopaque) callconv(winapi) c_int;
@@ -86,6 +87,9 @@ pub fn main(init: std.process.Init) !void {
         if (s != invalid_socket) break s;
         init.io.sleep(.fromSeconds(2), .awake) catch {};
     };
+    // Commands the helper runs inherit handles; its sockets are not among them, so a daemon started by `exec` cannot
+    // hold or accept on them.
+    noInherit(listener);
     const address = SockaddrVm{ .family = family, .port = protocol.port, .cid = protocol.any_cid };
     if (bind(listener, &address, @sizeOf(SockaddrVm)) != 0) fatal(init.io, "cannot bind the vsock port");
     if (listen(listener, 16) != 0) fatal(init.io, "cannot listen on the vsock port");
@@ -93,10 +97,17 @@ pub fn main(init: std.process.Init) !void {
     // Each connection is a task of its own, for as long as the helper runs.
     var connections: std.Io.Group = .init;
     while (true) {
-        const connection = accept(listener, null, null);
+        var peer: SockaddrVm = undefined;
+        var peer_length: c_int = @sizeOf(SockaddrVm);
+        const connection = accept(listener, &peer, &peer_length);
         if (connection == invalid_socket) {
             // A lasting failure (out of resources) would otherwise spin.
             backOff(init.io);
+            continue;
+        }
+        noInherit(connection);
+        if (peer_length < @sizeOf(SockaddrVm) or peer.cid != protocol.host_cid) {
+            _ = closesocket(connection);
             continue;
         }
         connections.concurrent(init.io, serve, .{ init.io, connection }) catch {
@@ -105,6 +116,10 @@ pub fn main(init: std.process.Init) !void {
             continue;
         };
     }
+}
+
+fn noInherit(s: Socket) void {
+    _ = SetHandleInformation(s, 1, 0); // HANDLE_FLAG_INHERIT
 }
 
 fn backOff(io: std.Io) void {

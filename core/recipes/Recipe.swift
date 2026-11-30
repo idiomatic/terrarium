@@ -113,8 +113,9 @@ enum Recipe: Equatable {
     #!/sbin/openrc-run
     description="terrarium guest helper"
     command="/usr/local/bin/terrarium-helper"
-    command_background=true
-    pidfile="/run/terrarium-helper.pid"
+    # Supervised, so a helper that exits is started again and its port is not left for another program to take.
+    supervisor=supervise-daemon
+    respawn_delay=1
     output_log="/var/log/terrarium-helper.log"
     error_log="/var/log/terrarium-helper.log"
 

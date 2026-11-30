@@ -98,7 +98,10 @@ public enum HelperProtocol {
     static func instance(over connection: VZVirtioSocketConnection) -> String? {
         guard let answer = try? exchange(hello, Data(), over: connection), answer.kind == hello else { return nil }
         let fields = String(decoding: answer.payload, as: UTF8.self).split(separator: " ")
-        return fields.count > 3 ? String(fields[3]) : ""
+        guard fields.count > 3 else { return "" }
+        // 16 hex digits, so a guest cannot slip a line break or anything else into the replies that carry it.
+        let id = String(fields[3])
+        return id.count == 16 && id.allSatisfy(\.isHexDigit) ? id : nil
     }
 
     /// Relays a file into the guest. The request is sent to the helper and `ok` to the client, which then sends data frames
