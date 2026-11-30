@@ -58,7 +58,7 @@ Every VM starts the same way, then goes down one of two lanes: **INSTALL**, whic
 
 1. **`terrarium pull`** stores a disk image: a URL or a file, such as an ISO, an IPSW, or a raw or compressed disk. Stored images are read-only and named `NAME-HASH`; any unique prefix works as a name.
 2. **`terrarium start`** boots a VM without a window and prints its ID (*headless*); **`terrarium run`** boots it in a window and stays until you close it (*interactive*). Both take an IMAGE, or a LAYER you saved.
-3. **The lane follows the flag.** `--install RECIPE` (`windows`, `macos`, or `alpine`) sends the VM down INSTALL: the image is an *installer* (a Windows ISO, a macOS IPSW, or Alpine's ISO), which the recipe installs from and the VM never boots as is. Anything else goes down USE: the image is *live* (it boots as the base of the VM's disk, such as a Debian cloud image), or the VM starts from a saved layer. `--provision RECIPE` (`cloud-init`, `alpine`, or `nocloud`) readies a USE guest by putting the guest helper in, so that `terrarium exec` works.
+3. **The lane follows the flag.** `--install RECIPE` (`windows`, `macos`, or `alpine`) sends the VM down INSTALL: the image is an *installer* (a Windows ISO, a macOS IPSW, or Alpine's ISO), which the recipe installs from and the VM never boots as is. Anything else goes down USE: the image is *live* (it boots as the base of the VM's disk, such as a Debian cloud image), or the VM starts from a saved layer. `--provision RECIPE` (`cloud-init`, `alpine`, `nocloud`, or `combustion`) readies a USE guest by putting the guest helper in, so that `terrarium exec` works.
 4. **Drive it**, in either lane. `terrarium shot` takes a PNG of the screen, and `terrarium click`, `terrarium type`, and `terrarium key` act on it. `terrarium exec` runs a command in the guest and returns its output and exit status. `terrarium stop` stops any running VM, an install included. Verbs that act on a VM take it first, as `VM`: its ID or a unique prefix of it.
 5. **Say what becomes of the VM's work.** It is lost when the VM stops unless saved as a layer; `terrarium start` needs you to choose (see [Layers](docs/layers.md)). After an install, `terrarium rmi` the installer to get its space back.
 
@@ -95,7 +95,7 @@ Recipes today: `--install` takes `alpine`, `windows`, and `macos`; `--provision`
 
 * `terrarium stop` powers the VM off; it does not ask the guest to shut down.
 * `/bin/ps` shows a password given with `--password PW` while the command runs (`start` until it returns, `run` for the VM's life); `run --password -` reads it from standard input instead, and MCP's `start` passes it in a file only you can read.
-* A guest's screen and keyboard are served on a loopback VNC port with no authentication, so any local process, including another user's, can watch and drive every running guest.
+* A guest's screen and keyboard are served by Virtualization's VNC server, which listens on every address; terrarium protects it with a random password that only the VM's own process knows.
 * terrarium relies on private Virtualization interfaces for the screen and keyboard, which can change with any macOS release.
 * Windows and macOS guests are installed from the vendors' images under the vendors' licenses, which are yours to accept.
 * Closing the `run` window's app at logout stops the VM but cancels the logout, so log out again.
@@ -125,9 +125,9 @@ Inside:
 * [core/recipes/macos](core/recipes/macos/README.md) and [core/recipes/windows](core/recipes/windows/README.md): what it took to install and drive each
 * [DEVELOPMENT.md](DEVELOPMENT.md): building, testing, releasing, and what comes next
 
-## Credits
+## How it was made
 
-terrarium was written with [Claude](https://claude.com/).
+terrarium was written with [Claude](https://claude.com).
 
 ## License
 

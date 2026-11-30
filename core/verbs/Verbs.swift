@@ -223,7 +223,7 @@ public let verbGroups: [(title: String, verbs: [Verb])] = [
             summary: "copy a file, or a directory's files, from this Mac into the guest; missing guest directories are made",
             positionals: [
                 vmParam,
-                Param(name: "from", metavar: "HOST_PATH", help: "a file, or a directory whose files go into DEST"),
+                Param(name: "from", metavar: "HOST_PATH", help: "a file, or a directory whose files go into GUEST_PATH"),
                 Param(name: "to", metavar: "GUEST_PATH", help: "the guest's absolute path (on Windows, with a drive letter)"),
             ]),
         Verb(

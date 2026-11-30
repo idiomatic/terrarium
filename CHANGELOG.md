@@ -52,6 +52,12 @@
 * CI pins its actions by commit and its Zig by checksum, and its token is
   read-only except where it publishes a release
 
+### Fixed
+
+* `rmi` removed an image a running VM had started from, whose commit then
+  failed; it is refused until the VM stops
+* `help exec` put `--timeout` before VM, where `exec` does not take it
+
 ## 0.5.0 (2026-11-23)
 
 ### Added

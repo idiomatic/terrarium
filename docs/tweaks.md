@@ -49,4 +49,4 @@ Add `core/tweaks/<os>/<name>.ps1` (Windows) or `.sh` (Linux and macOS). The lead
 defaults write com.example.app thing -bool false
 ```
 
-A tweak must be safe to run again and gets no stdin. `build.zig` embeds it; only embedded tweaks run, never paths.
+A tweak must be safe to run again and gets no stdin. [build.zig](../build.zig) embeds it; only embedded tweaks run, never paths.

@@ -17,16 +17,16 @@ Log in as `root` (no password) and use the window as a machine. From another ter
 
 ```
 terrarium run alpine-standard-3.24.4 --install alpine \
-  --password - --save alpine
+  --password - --save alpine-root
 ```
 
 1. `terrarium run` asks for the root password (hidden on a terminal; it can also come from standard input) and never prints it. The window shows the installer working; the install takes under a minute and fetches its packages from Alpine's first mirror, so the VM needs the network.
-2. The installer powers the VM off when it is done, the window closes, and `--save` saves the root layer `alpine`.
+2. The installer powers the VM off when it is done, the window closes, and `--save` saves the root layer `alpine-root`. (A layer named `alpine` would be refused: it is also a prefix of the image's name.)
 
 **Interactive, persistent.** Boot the installed layer with the repositories and console tweaks, and keep their changes:
 
 ```
-terrarium run alpine \
+terrarium run alpine-root \
   --tweak alpine-repositories \
   --tweak no-blank \
   --save alpine-ready
@@ -38,9 +38,9 @@ Log in as `root` with the password you gave. Closing the window saves the layer 
 
 ```
 id=$(terrarium start alpine-standard-3.24.4 \
-       --install alpine --save alpine)
+       --install alpine --save alpine-root)
 while terrarium ps | grep -q $id; do sleep 5; done
-id=$(terrarium start alpine \
+id=$(terrarium start alpine-root \
        --tweak alpine-repositories \
        --tweak no-blank --save alpine-ready)
 terrarium exec $id cat /etc/alpine-release
@@ -138,7 +138,7 @@ terrarium run ubuntu-26.04
 
 It reaches the installer's *Welcome to Ubuntu* window after about a minute and a half. Close it to use the live session. Everything in the session is discarded when you close the window; terrarium has no recipe that installs Ubuntu onto a disk. The image has no helper, so `terrarium exec` is not available (the headless example below adds one); `terrarium shot`, `terrarium click`, `terrarium type`, and `terrarium key` work.
 
-*VM* > *Send Key* has the Ubuntu desktop's chords: *Terminal* (Ctrl+Alt+T), *Show All Apps* (Super+A), *Run Command* (Alt+F2), *Switch Window* (Alt+Tab), *Close Window* (Alt+F4), *Screen Capture* (Shift+Ctrl+Alt+R), *Log Out* (Ctrl+Alt+Delete), and a *Switch Console* submenu (Ctrl+Alt+F3 to F6 are text logins; F1 is the login screen and F2 the session).
+*VM* > *Send Key* > *Desktop* has the Ubuntu desktop's chords: *Activities* (Super), *Terminal* (Ctrl+Alt+T), *Show All Apps* (Super+A), *Run Command* (Alt+F2), *Switch Window* (Alt+Tab), *Close Window* (Alt+F4), and *Screen Capture* (Shift+Ctrl+Alt+R); *Send Key* also has *Log Out* (Ctrl+Alt+Delete) and a *Switch Console* submenu (Ctrl+Alt+F3 to F6 are text logins; F1 is the login screen and F2 the session).
 
 **Headless.** The same image runs without a window. `--provision cloud-init` gives the session a helper, which runs as root, and `--tweak ubuntu-no-welcome` closes the *Welcome* window, so `terrarium shot` shows the desktop; `start` returns once the tweak has run:
 

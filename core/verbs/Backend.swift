@@ -67,6 +67,10 @@ public enum Backend {
             return try Remote.perform(inv)
         case "rmi":
             let image = try Store.resolve(inv.values["image"]!)
+            // As `rm` does for a layer: a VM booted from the image reads it, and its commit clones it.
+            if let running = Runtime.list().first(where: { $0.image == image.name }) {
+                throw CLIError.failure("VM \(running.id) started from \(image.name): stop it first")
+            }
             try FileManager.default.removeItem(at: image.url)
             return .text(image.name)
         default:

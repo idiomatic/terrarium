@@ -22,11 +22,11 @@ Images that `terrarium pull` can fetch from a URL, for the Mac's own architectur
 
 * ✅ tested: terrarium booted it and drove it; the footnote says how far.
 * ❌ tested, and does not work: the footnote says what ran and what happened.
-
-An ISO marked ✅ was booted with 4 GiB and 4 CPUs, and a `shot` after two minutes showed its installer or desktop (a boot menu counts); nothing was installed, and there is no helper unless a recipe is named. Cloud images get `--provision cloud-init` and `exec`.
 * ⬜ untested: the URL answers, and nothing else is claimed. A recipe is named only where it should apply, and that is a prediction.
 * 🚫 no aarch64 build, or no stable URL; see the note.
 * — not published for that release.
+
+An ISO marked ✅ was booted with 4 GiB and 4 CPUs, and a `shot` after two minutes showed its installer or desktop (a boot menu counts); nothing was installed, and there is no helper unless a recipe is named. Cloud images get `--provision cloud-init` and `exec`.
 
 The mark belongs to one image, not to its distribution: a ✅ on Fedora's Cloud Base says nothing about its Workstation Live ISO. A link's text is the file's size.
 

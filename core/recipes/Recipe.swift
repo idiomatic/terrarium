@@ -229,7 +229,7 @@ enum Recipe: Equatable {
         return data
     }
 
-    /// The blank disk under the overlay of a guest that installs itself (Windows, macOS), a sparse file in the VM's own
+    /// The blank disk under the delta of a guest that installs itself (Windows, macOS), a sparse file in the VM's own
     /// directory. The image cannot be the base: an installer ISO at the start of the boot disk is bootable through UDF, so
     /// the firmware runs Microsoft's boot manager before the shim, and the guest crashes at once; a macOS restore image
     /// is not a disk.

@@ -161,7 +161,7 @@ enum Runtime {
     /// A file in a VM's directory saying its files were kept there, unsaved, so they are not removed as a dead VM's.
     static let keepMarker = "unsaved"
 
-    /// Running VMs. Directories whose process is gone are removed, discarding their overlays, unless kept as unsaved.
+    /// Running VMs. Directories whose process is gone are removed, discarding their deltas, unless kept as unsaved.
     static func list() -> [Info] {
         let ids = (try? FileManager.default.contentsOfDirectory(atPath: Paths.vms.path)) ?? []
         var live: [Info] = []

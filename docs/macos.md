@@ -42,7 +42,7 @@ terrarium run mac \
   --save mac-no-screensaver
 ```
 
-The tweaks run once the helper answers.  Closing the window saves the layer `mac-no-screensaver`. (Or choose *Commit…* before closing.)
+The tweaks run once the helper answers. Closing the window saves the layer `mac-no-screensaver`. (Or choose *Commit…* before closing.)
 
 **Headless.**
 
@@ -55,7 +55,7 @@ id=$(terrarium start UniversalMac --install macos \
        --save mac)
 while terrarium ps | grep $id | grep -q -e installing -e tweaking; do sleep 10; done
 terrarium exec $id sw_vers
-terrarium exec $id /sbin/shutdown -h now
+terrarium exec $id sudo /sbin/shutdown -h now
 ```
 
 1. `terrarium start` returns as soon as the install begins, and `terrarium ps` shows its progress as `installing N%`.

@@ -8,7 +8,7 @@ When each routine task was last done, and the commit it looked at, so the next c
 
 | Task | Done | Commit | Notes |
 | --- | --- | --- | --- |
-| Code review | 2026-11-23 | `8f49127` | All the code (about 13,000 lines), in five parts; 66 findings (4 high, about 25 medium), fixed through `bf7a333`, one wrong (`LayerLock.isFree` is used); those left are under [Open](#open) |
+| Code review | 2026-11-23 | `8f49127` | All the code (about 13,000 lines), in five parts; 66 findings (4 high, about 25 medium), fixed through `bf7a333`, one finding mistaken (`LayerLock.isFree` is used); those left are under [Open](#open) |
 | Security audit | 2026-11-30 | `36b3abb` | All the code, in three parts (the host's parsing of guest and image bytes; local access, secrets, and CI; the guest helper and recipes); its one high finding fixed in `7256995`, the rest under [Open](#open) |
 | Documentation audit | 2026-11-30 | `36b3abb` | [AGENTS.md](AGENTS.md) against the code, and every other doc; findings under [Open](#open) |
 
@@ -26,17 +26,17 @@ This builds the guest helpers in Zig, the Swift modules, and `zig-out/bin/terrar
 zig build test
 ```
 
-This runs everything that needs no VM: the core's layering, its unit checks, the MCP server's protocol, `pull`'s conversions, and the docs' links. CI runs the same on every push. The `live*.py` checks boot real guests, so they run by hand; [tests/README.md](tests/README.md) lists what each covers and what it needs.
+This runs everything that needs no VM: the core's layering, its unit checks, the helper's Zig tests, the MCP server's protocol, `pull`'s conversions, the docs' links, and the tweaks' catalog. CI runs the same on every push to `main`. The `live*.py` checks boot real guests, so they run by hand; [tests/README.md](tests/README.md) lists what each covers and what it needs.
 
 Set `TERRARIUM_SUPPORT` to a temporary directory to keep a test's images, layers, and VMs out of your own.
 
 ## Releasing
 
-1. Set the version in `cli/Version.swift` and `cli/Info.plist` (`tests/mcp.py` checks that they and the MCP server agree).
+1. Set the version in [cli/Version.swift](cli/Version.swift) and [cli/Info.plist](cli/Info.plist) ([tests/mcp.py](tests/mcp.py) checks that they and the MCP server agree).
 2. Rename the changelog's Unreleased section to `X.Y.Z (DATE)`; the release's notes are that section, and a tag without one fails.
 3. Commit, tag `vX.Y.Z`, and push both. CI checks the tag against the version, builds, tests, and publishes `terrarium-vX.Y.Z-macos-aarch64.tar.gz` with its SHA-256.
 
-CI skips `zig build` and `zig build test` for a push or pull request that changes only documentation (Markdown, SVG, and `docs/`); [docs.yml](.github/workflows/docs.yml) still checks the docs' links and the tweaks' catalog. A tag push always runs.
+CI skips `zig build` and `zig build test` for a push or pull request that changes only documentation (Markdown, SVG, and [docs/](docs/)); [docs.yml](.github/workflows/docs.yml) still checks the docs' links and the tweaks' catalog. A tag push always runs.
 
 ## Next
 
@@ -52,7 +52,7 @@ CI skips `zig build` and `zig build test` for a push or pull request that change
 
 ### Open
 
-* **Windows installs hang at the boot logo** (found 2026-11-30): the installer stops at the Windows logo, with no spinner, from 20 s on, with 4 or 8 GiB, with this build and 0.5.0's, and with the installer media cached on 2026-11-06 that made `windows11-root` on 2026-11-10. The Mac moved to macOS 27.2.1 on 2026-11-26, the likely cause. Installed layers still boot. Until it is found, the new FAT reader for the install's result, the `icacls` line in `SetupComplete.cmd`, and `install.cmd`'s failure checks are untested in a real install.
+* **Windows installs hang at the boot logo** (found 2026-11-30): the installer stops at the Windows logo, with no spinner, from 20 s on, with 4 or 8 GiB, with this build and 0.5.0's, and with the installer media cached on 2026-11-06 that made `windows11-root` on 2026-11-10. The Mac moved to macOS 27.2.1 on 2026-11-26, the likely cause. Installed layers still boot. Until it is found, the new FAT reader for the install's result, the `icacls` line in [SetupComplete.cmd](core/recipes/windows/SetupComplete.cmd), and [install.cmd](core/recipes/windows/install.cmd)'s failure checks are untested in a real install.
 
 * **The `ubuntu-26.04.1-base` layer's helper does not answer** (found 2026-11-30): the guest boots to its console login, but its helper never answers, with this build and with the one before; a layer made by `--provision cloud-init` from that image needs a look.
 
@@ -61,22 +61,19 @@ From the security audit:
 
 From the documentation audit:
 
-* **Walkthroughs that fail**: [docs/linux.md](docs/linux.md) and [docs/verbs.md](docs/verbs.md) name a layer `alpine`, a prefix of the image's name, which is refused; [docs/windows.md](docs/windows.md) and [core/README.md](core/README.md) leave out `VM`; [docs/macos.md](docs/macos.md)'s `shutdown` needs `sudo`; [docs/verbs.md](docs/verbs.md)'s `--provision alpine` layer of a live ISO has no helper.
-* **Stale or wrong statements**: [README.md](README.md) still says VNC has no authentication, lists no `combustion`, and lacks "How it was made"; [ui/README.md](ui/README.md)'s menus are incomplete; [tools/README.md](tools/README.md) polls `exec` instead of `wait`; the specifications index misses Combustion and vmnet.
-* **[AGENTS.md](AGENTS.md) contradicted by the code**, where the code is wrong: a flag given twice is accepted; MCP `args: null` is refused; `key` refuses `ctrl++`, which `Input` accepts; `ps` shows `tweaking TWEAK` before the helper answers. Where the spec is: both Linux tweaks "after any others"; the CPU and memory defaults; VirtioFS, unused; `Remote.exec`, now `Remote.stream`; `nocloud-password`; a newer layer `version`; the flush note only for guests given a helper; nocloud's two misreads from 12; MCP's integer and array types; what `zig build test` runs.
-* **Unstated in [AGENTS.md](AGENTS.md)**: exit codes and `help`; `start`'s time limits; `--tweak`'s 10-minute wait and its rerun after a Windows reset; `rmi` of an image a VM uses (a later commit fails); key names; `pull`'s HTTPS upgrade; `get`'s partial file; `network`'s other lock files.
-* **Spec trivia and repeats**: passwords "printed once" in four places, `--accept-license` in three; `__serve`'s argument list, overlay colors, and Send Key items belong in READMEs.
+* **[AGENTS.md](AGENTS.md) contradicted by the code**, where the code is wrong: a flag given twice is accepted; MCP `args: null` is refused; `key` refuses `ctrl++`, which `Input` accepts; `ps` shows `tweaking TWEAK` before the helper answers.
 * **Code rules**: `--tweak` and the pre-commit flush pass helper frames to themselves over a `socketpair`, and option values stay strings, parsed again where used (no serialization within a process); owner requests are dictionaries read field by field; the helper's tests start raw threads, not `std.Io` tasks.
-* **Links and wording**: bare file names in [cli/README.md](cli/README.md), [ui/README.md](ui/README.md), [guest/README.md](guest/README.md), [tests/README.md](tests/README.md), [tools/README.md](tools/README.md), [core/README.md](core/README.md), and the recipe READMEs; "cancelled" and "greyed"; Windows display findings in two places; [core/README.md](core/README.md)'s "Known gaps" belong here.
 
 From earlier:
 
 * **A VM still starting, taken for a dead one** (from the code review): a directory under `vms/` with no `info.json` yet is removed after 5 s. The processes `start` spawns no longer sweep, which closes the case reported; deciding liveness by a lock the owner holds from the start would close it for good.
 * **A macOS guest's commands can inherit a connection** (from the code review): macOS has no `accept4`, so a command the helper spawns between another connection's `accept` and its close-on-exec can hold that connection open, hiding its host's hang-up.
 * **A helper that crashes mid-`put` leaves its partial file** (from the code review): partial names are unique per put (`<path>.terrarium-partial.<instance>.<n>`), so nothing reuses or removes one a crashed helper left.
-* **Untested fixes** (from the code review): `install.cmd`'s new failure checks (a full Windows install), and the `run` window's fit to a screen smaller than its starting size.
+* **Untested fixes** (from the code review): [install.cmd](core/recipes/windows/install.cmd)'s new failure checks (a full Windows install), and the `run` window's fit to a screen smaller than its starting size.
+* **The `run` window, untried in places**: its scale, aspect, and Match Guest to Window were checked on Fedora through test hooks (since removed); the window on Windows and macOS, real edge drags, and the menus clicked by hand have not been tried.
+* **An installed Windows helper never updates itself**: a layer keeps the helper it was saved with until one is put in its place.
 * **A quiet hang**: `dotnet build` in a Windows guest once sat idle for 13 minutes with no child process, then ran normally after a kill and a rerun with `-nodeReuse:false`. Nothing points at terrarium, but it is not known whether the helper's session (a hidden `Start-Process` with redirected output) or its job object keeps MSBuild's reused nodes waiting. If it does, `exec` could set `MSBUILDDISABLENODEREUSE=1` on Windows.
-* **Live checks leave files behind**: one `live*.py` check, which moves a `--continue` VM's layer away, uses the real support directory, so each run leaves the VM's files in `unsaved/`. It should run with `TERRARIUM_SUPPORT` set, or remove them.
+* **Live checks leave files behind**: [tests/live_guest.py](tests/live_guest.py), which moves a `--continue` VM's layer away, uses the real support directory, so each run leaves the VM's files in `unsaved/`. It should run with `TERRARIUM_SUPPORT` set, or remove them.
 
 ### Not planned
 

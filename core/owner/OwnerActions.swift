@@ -9,8 +9,6 @@ extension Owner {
     /// The stored image's name, as `images` and `ps` show it.
     public var imageName: String { Store.displayName(info.image, among: (try? Store.list()) ?? []) }
 
-    /// The guest's OS: `windows`, `macos`, or `linux`.
-
     /// The stored image's name without its hash.
     public var imageBaseName: String {
         let name = (info.image as NSString).lastPathComponent

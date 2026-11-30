@@ -65,7 +65,7 @@
   <text class="label" x="676" y="170">commit VM ... --on-stop</text>
   <text class="label" x="676" y="188">commit VM --ephemeral</text>
   <text class="note" x="676" y="216">Saves once the VM has stopped.</text>
-  <text class="note" x="676" y="234">A scheduled save can be cancelled.</text>
+  <text class="note" x="676" y="234">A scheduled save can be canceled.</text>
   <text class="note" x="676" y="252">If the VM errors or an install fails,</text>
   <text class="note" x="676" y="270">nothing is saved; its files go to unsaved/.</text>
 
@@ -134,7 +134,7 @@
   <text class="label" x="845" y="602" text-anchor="middle">nothing</text>
   <path class="edge" d="M845,474 L845,508"/>
   <text class="note" x="845" y="642" text-anchor="middle">Discards the work at stop.</text>
-  <text class="note" x="845" y="660" text-anchor="middle">A scheduled save is cancelled</text>
+  <text class="note" x="845" y="660" text-anchor="middle">A scheduled save is canceled</text>
   <text class="note" x="845" y="678" text-anchor="middle">by commit VM --ephemeral.</text>
   
   <!-- legend -->

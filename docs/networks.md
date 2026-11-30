@@ -5,7 +5,7 @@ Every VM has a NAT network card that reaches the internet but not other VMs. A n
 ```
 terrarium network lab --subnet 192.168.200.0/24 \
     --reserve server=192.168.200.10 --reserve client1=192.168.200.11 --reserve client2=192.168.200.12
-terrarium start nfs-server --ephemeral --network lab:server
+server_vm=$(terrarium start nfs-server --ephemeral --network lab:server)
 terrarium start linux-client --ephemeral --network lab:client1
 terrarium start linux-client --ephemeral --network lab:client2
 server=$(terrarium addr $server_vm lab)
@@ -28,17 +28,17 @@ macOS and Windows take an address on the new card by themselves. Linux images se
 Windows puts the new network in its Public firewall profile, which drops pings and most connections from other VMs. Mark it Private, and allow what you need:
 
 ```
-terrarium exec $vm powershell -Command "Set-NetConnectionProfile -InterfaceAlias 'Ethernet 2' -NetworkCategory Private"
+terrarium exec $id powershell -Command "Set-NetConnectionProfile -InterfaceAlias 'Ethernet 2' -NetworkCategory Private"
 ```
 
 Each VM also has an IPv6 ULA address on the network beside its link-local one.
 
 ## While it runs
 
-The network lives while a small terrarium process holds it: the first VM to join starts it, and it ends once no VM is on the network. Killing that process cuts the VMs on the network off from each other (each VM notes it in its log). Worse, a hard kill (`kill -9`) while VMs are on it leaves vmnet holding the subnet even after they stop, as long as tested; the network then cannot start on that subnet, and terrarium says so. Choose another subnet with `terrarium network NAME --subnet CIDR`; a restart of the Mac likely frees the old one.
+The network lives while a small terrarium process holds it: the first VM to join starts it, and it ends once no VM is on the network. Killing that process cuts the VMs on the network off from each other (each VM notes it in its log). Worse, a hard kill (`kill -9`) while VMs are on it leaves vmnet holding the subnet even after they stop, in every test so far; the network then cannot start on that subnet, and terrarium says so. Choose another subnet with `terrarium network NAME --subnet CIDR`; a restart of the Mac likely frees the old one.
 
 `terrarium network NAME --remove` removes a network that no VM is on, with everything it left.
 
 ## Apple containers
 
-Containers made with Apple's `container` tool cannot join a named network yet (see [DEVELOPMENT.md](../DEVELOPMENT.md)). Those on its default network are reachable from terrarium VMs at their addresses there.
+Containers made with Apple's `container` tool cannot join a named network yet (see [DEVELOPMENT.md](../DEVELOPMENT.md#to-build)). Those on its default network are reachable from terrarium VMs at their addresses there.

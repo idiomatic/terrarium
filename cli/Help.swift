@@ -3,9 +3,9 @@ import TerrariumCore
 
 private func usageLine(_ v: Verb) -> String {
     let options = v.options.map { "[--\($0.name)\($0.metavar.map { " \($0)" } ?? "")]" }
-    let positionals = v.positionals.map { $0.optional ? "[\($0.metavar)]" : $0.metavar } + (v.passthrough.map { ["[\($0)...]"] } ?? [])
-    // Options come first when the arguments after the last positional are taken verbatim.
-    let parts = v.passthrough == nil ? positionals + options : options + positionals
+    let positionals = v.positionals.map { $0.optional ? "[\($0.metavar)]" : $0.metavar }
+    // When the arguments after the last positional are taken verbatim, the options come just before that positional.
+    let parts = v.passthrough.map { rest in positionals.dropLast() + options + positionals.suffix(1) + ["[\(rest)...]"] } ?? positionals + options
     return (["terrarium", v.name] + parts).joined(separator: " ")
 }
 

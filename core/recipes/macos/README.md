@@ -1,10 +1,10 @@
 # `--install macos` recipe
 
-`MacRecipe.swift` plans the install (restore image, first-boot provisioning options) and `MacHelperInstall.swift` installs the helper over SSH once the guest is up. The macOS VM itself is configured in [vm/config/MacVM.swift](../../vm/config/MacVM.swift) and driven by [owner/OwnerMac.swift](../../owner/OwnerMac.swift).
+[MacRecipe.swift](MacRecipe.swift) plans the install (restore image, first-boot provisioning options) and [MacHelperInstall.swift](MacHelperInstall.swift) installs the helper over SSH once the guest is up. The macOS VM itself is configured in [vm/config/MacVM.swift](../../vm/config/MacVM.swift) and driven by [owner/OwnerMac.swift](../../owner/OwnerMac.swift).
 
 ## Findings
 
-Findings behind `--install macos`, kept for what the code and [AGENTS.md](../../../AGENTS.md) do not say. Source: the recipe is `core/recipes/macos/`, the VM `core/vm/config/MacVM.swift` and `core/owner/OwnerMac.swift`.
+Findings behind `--install macos`, kept for what the code and [AGENTS.md](../../../AGENTS.md) do not say. Source: the recipe is [core/recipes/macos/](./), the VM [core/vm/config/MacVM.swift](../../vm/config/MacVM.swift) and [core/owner/OwnerMac.swift](../../owner/OwnerMac.swift).
 
 Status (2026-11-06): macOS 27.2 (26B123) installs unattended from the restore image through `terrarium start --install macos --user terra --accept-license` (about 6 minutes), and the saved guest boots by its path to the auto-logged-in desktop and answers `exec`.
 
@@ -24,7 +24,7 @@ Status (2026-11-06): macOS 27.2 (26B123) installs unattended from the restore im
 ### The guest as a machine
 
 * **No serial console:** `logs` is empty and Window > Console Log is disabled.
-* **Reboots clear `/tmp`**, so a guest saved there is lost.
+* **Reboots clear `/tmp`**, so a file saved there is lost.
 * **Disk space:** each install writes 20 to 30 GB (an installed guest is about 26 to 30 GB). Two installs ended silently with the data volume near 99% full; the cause was not confirmed.
 * **Display size:** `shot` has returned 1280x720, 1280x800, and 2560x1600 in different sessions; unexplained here, see [The display's size](../../README.md#the-displays-size) for what the framebuffer reports.
 

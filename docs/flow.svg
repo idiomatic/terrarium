@@ -28,7 +28,7 @@
   <!-- get an image -->
   <rect class="data" x="50" y="30" width="160" height="70" rx="10"/>
   <text class="title" x="130" y="58" text-anchor="middle">A disk image</text>
-  <text class="note" x="130" y="80" text-anchor="middle">ISO, IPSW, raw, .xz, .gz</text>
+  <text class="note" x="130" y="80" text-anchor="middle">ISO, IPSW, raw, qcow2, tar</text>
   <rect class="step" x="240" y="37" width="130" height="56" rx="28"/>
   <text class="verb" x="305" y="71" text-anchor="middle">pull URL|PATH</text>
   <rect class="data" x="400" y="30" width="200" height="70" rx="10"/>
@@ -118,6 +118,6 @@
   <path class="edge" d="M428,528 L330,528 L330,408 L302,408"/>
   <path class="edge" d="M572,528 L670,528 L670,408 L698,408"/>
   <text class="note" x="500" y="578" text-anchor="middle">stops any running VM;</text>
-  <text class="note" x="500" y="594" text-anchor="middle">its layer is lost unless committed</text>
+  <text class="note" x="500" y="594" text-anchor="middle">its work is lost unless saved</text>
 
 </svg>

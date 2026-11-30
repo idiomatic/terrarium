@@ -1,32 +1,32 @@
 # core
 
-`TerrariumCore`, in Swift: everything but a front-end, with no AppKit. `build.zig` compiles every `.swift` file under this directory as one module, so a new file needs no registration. The front-ends are [ui](../ui/README.md) and [cli](../cli/README.md); the module rules are in [AGENTS.md](../AGENTS.md).
+`TerrariumCore`, in Swift: everything but a front-end, with no AppKit. [build.zig](../build.zig) compiles every `.swift` file under this directory as one module, so a new file needs no registration. The front-ends are [ui](../ui/README.md) and [cli](../cli/README.md); the module rules are in [AGENTS.md](../AGENTS.md).
 
 The support directory is `Paths.support` ([Paths.swift](Paths.swift)); the front-end sets it before anything else runs.
 
-Directories, lowest layer first; each uses only those above it in this table, and `tests/layers.py` checks it:
+Directories, lowest layer first; each uses only those above it in this table, and [tests/layers.py](../tests/layers.py) checks it:
 
 | Directory | Holds |
 |---|---|
-| `system/` | what everything shares: errors, running stock programs, descriptors and process checks, the VM control socket, the embedded guest files, and the private platform call |
-| `images/` | the image store, `pull`, decompression, qcow2 and tar handling, hashing, and attached-image tracking |
-| `display/` | the VNC server and RFB client behind `shot`, `click`, `type`, and `key`, and the keyboard mapping |
-| `guestlink/` | the host side of the guest helper's vsock protocol, behind `exec`, `wait`, `put`, and `get` |
-| `vm/` | the VM's disk, resources, and platform configuration (`config/`), and its state under `vms/<id>/` and the installed-guest manifest (`state/`) |
-| `recipes/` | boot-time guest setup: the `--install` and `--provision` recipes, each with its guest files and notes |
-| `tweaks/` | OS-specific scripts run in a guest through its helper (`<os>/<name>.<ext>`), and their catalog and header parsing |
-| `owner/` | the owner process, headless: boot, restart, layers, display-size tracking, and the actions a front-end calls |
-| `verbs/` | the verb table, argument checks, `start` and `run` ([Launch.swift](verbs/Launch.swift)), the verbs that act on a running VM, and `Backend`, which performs each verb |
+| [system/](system/) | what everything shares: errors, running stock programs, descriptors and process checks, the VM control socket, the embedded guest files, and the private platform call |
+| [images/](images/) | the image store, `pull`, decompression, qcow2 and tar handling, hashing, and attached-image tracking |
+| [display/](display/) | the VNC server and RFB client behind `shot`, `click`, `move`, `type`, `key`, `resize`, and `record`, and the keyboard mapping |
+| [guestlink/](guestlink/) | the host side of the guest helper's vsock protocol, behind `exec`, `tweak`, `wait`, `clipboard`, `put`, `get`, and `addr` |
+| [vm/](vm/) | the VM's disk, resources, and platform configuration (`config/`), its state under `vms/<id>/` and the layer manifest (`state/`), and named networks (`network/`) |
+| [recipes/](recipes/) | boot-time guest setup: the `--install` and `--provision` recipes, each with its guest files and notes |
+| [tweaks/](tweaks/) | OS-specific scripts run in a guest through its helper (`<os>/<name>.<ext>`), and their catalog and header parsing |
+| [owner/](owner/) | the owner process, headless: boot, restart, layers, display-size tracking, and the actions a front-end calls |
+| [verbs/](verbs/) | the verb table, argument checks, `start` and `run` ([Launch.swift](verbs/Launch.swift)), the verbs that act on a running VM, and `Backend`, which performs each verb |
 
-`images/`, `display/`, and `guestlink/` are one rank, and `recipes/` and `tweaks/` another: none uses another of its rank.
+[images/](images/), [display/](display/), and [guestlink/](guestlink/) are one rank, and [recipes/](recipes/) and [tweaks/](tweaks/) another: none uses another of its rank.
 
-Private Virtualization APIs are confined to `system/PrivatePlatform.swift` and `display/PrivateVNC.swift`.
+Private Virtualization APIs are confined to [system/PrivatePlatform.swift](system/PrivatePlatform.swift) and [display/PrivateVNC.swift](display/PrivateVNC.swift).
 
 The sections below explain how it works; [AGENTS.md](../AGENTS.md) is the specification, and they add no requirements. `zig build run -- ps` runs the program through the build.
 
 ## Modules
 
-The core's owner has no windows: a front-end hands it an `OwnerUI`, which the owner calls on the main queue when its state, its VM, or the guest's display size changes, and which runs the event loop. The window reads and acts on the owner through its public methods (`stopAndExit`, `saveLayer`, `togglePause`, `sendKey`, `screenshot`). `build.zig` compiles `core/` and `ui/` as static libraries with their `.swiftmodule`s, and the executable links them. The module rules are in [AGENTS.md](../AGENTS.md#modules).
+The core's owner has no windows: a front-end hands it an `OwnerUI`, which the owner calls on the main queue when its state, its VM, or the guest's display size changes, and which runs the event loop. The window reads and acts on the owner through its public methods (`stopAndExit`, `saveLayer`, `togglePause`, `sendKey`, `screenshot`). [build.zig](../build.zig) compiles [core/](./) and [ui/](../ui/) as static libraries with their `.swiftmodule`s, and the executable links them. The module rules are in [AGENTS.md](../AGENTS.md#modules).
 
 ## Tweaks
 
@@ -40,7 +40,7 @@ A tweak is a script in `core/tweaks/<os>/`, embedded like the recipes' files and
 
 Each running VM belongs to its own `terrarium` process. `start` re-launches the program in a new session and returns once the VM is running; `run` is the same process kept in the foreground with a window. The other verbs talk to that process over a Unix socket in the VM's directory, `vms/<id>/` in the support directory (`Paths.support`, `~/Library/Application Support/terrarium/` unless `$TERRARIUM_SUPPORT` says otherwise), which holds the delta, firmware variables, console log, and `info.json`, and is removed when the VM stops.
 
-The console log is the guest's first virtio console port, which Virtualization writes to `console.log`. A Linux guest sees it as `/dev/hvc0`, so `terrarium exec sh -c 'echo hello > /dev/hvc0'` adds a line to it (Show Console Log refreshes each second; `terrarium logs` prints it). Alpine's kernel console is `tty0`, so its boot messages are not in the log; a guest gets them there with `console=hvc0`.
+The console log is the guest's first virtio console port, which the owner drains from a pipe into `console.log`, up to its limit. A Linux guest sees it as `/dev/hvc0`, so `terrarium exec $id sh -c 'echo hello > /dev/hvc0'` adds a line to it (Window > *Console Log* refreshes each second; `terrarium logs` prints it). Alpine's kernel console is `tty0`, so its boot messages are not in the log; a guest gets them there with `console=hvc0`.
 
 A Windows guest's reset stops the VM with an error, and `start` and `run` restart it. The VNC server is stopped first: it would otherwise keep the old VM alive and stop the new one from starting.
 
@@ -54,10 +54,10 @@ DiskImageKit refuses a layer stacked over any layer but its recorded parent ("Pa
 
 ## Recipes
 
-A recipe is host-built setup that runs when the guest boots and puts the helper in. The VM's process builds it. `--install` recipes make a guest from an installer image; `--provision` recipes ready a live image or guest. `alpine` is one name under each flag; in the code, `Recipe` is an enum of `.install(NAME)` and `.provision(NAME)`, which the owner process's arguments and `info.json` carry as `install:NAME` and `provision:NAME`. What each recipe does is in [AGENTS.md](../AGENTS.md#recipes); what is worth knowing beyond that:
+A recipe is host-built setup that runs when the guest boots and puts the helper in. The VM's process builds it. `--install` recipes make a guest from an installer image; `--provision` recipes ready a live image or guest. `alpine` is one name under each flag; in the code, `Recipe` ([Recipe.swift](recipes/Recipe.swift)) is an enum of `.install(NAME)` and `.provision(NAME)`, which the owner process's arguments and `info.json` carry as `install:NAME` and `provision:NAME`. What each recipe does is in [AGENTS.md](../AGENTS.md#recipes); what is worth knowing beyond that:
 
 * `--provision` recipes each put a small FAT volume (built with `diskutil`) beside the boot disk. `cloud-init` uses the VM's ID as the instance ID so every `start` runs it again, and `nocloud` types the first-boot wizard's answers over VNC, read with Vision (see [recipes/nocloud](recipes/nocloud/README.md)).
-* `--install windows`: the scripts and the answer file are real files in `core/recipes/windows/`, embedded by `build.zig`. Windows boots from NVMe over a blank disk, not the ISO, and with a fresh set of firmware variables each time; the reasons are in [recipes/windows](recipes/windows/README.md). A failed install shuts down too, so the script writes `install.ok` to the boot disk only after every step succeeded, and the owner reads the boot disk (attached read-only, after the VM has stopped) before it saves the guest.
+* `--install windows`: the scripts and the answer file are real files in [core/recipes/windows/](recipes/windows/), embedded by [build.zig](../build.zig). Windows boots from NVMe over a blank disk, not the ISO, and with a fresh set of firmware variables each time; the reasons are in [recipes/windows](recipes/windows/README.md). A failed install shuts down too, so the script writes `install.ok` to the boot disk only after every step succeeded, and the owner reads the boot disk's FAT volume in-process (never mounting a disk the guest wrote, after the VM has stopped) before it saves the guest.
 * `--install alpine`: `setup-alpine` copies the live system's `/etc` into the new one, recipe included, so the hook removes itself and `/etc/terrarium` from the new root; until it did (fixed 2026-11-07), every boot of an installed guest ran the install again and failed quietly. Packages come from the network's first mirror because the ISO lacks `grub-efi` and `dosfstools`.
 * `--install macos`: the guest's address comes from the host's DHCP leases, by the guest's MAC address. Virtualization reads a restore image only under an `.ipsw` name, so the VM gets an APFS clone of the stored file (see [recipes/macos](recipes/macos/README.md)).
 
@@ -65,11 +65,11 @@ A recipe is host-built setup that runs when the guest boots and puts the helper 
 
 ## The helper
 
-`terrarium-helper` is a small static Zig program that listens on vsock port 4242 and runs commands for the host. Requests and replies are length-prefixed frames, described in [AGENTS.md](../AGENTS.md). The program is embedded in `terrarium`, so a recipe needs nothing else. On Windows it reaches vsock through the `viosock` driver's Winsock provider.
+`terrarium-helper` is a small static Zig program that listens on vsock port 4242 and runs commands for the host. Requests and replies are length-prefixed frames, described in [AGENTS.md](../AGENTS.md#helper). The program is embedded in `terrarium`, so a recipe needs nothing else. On Windows it reaches vsock through the `viosock` driver's Winsock provider.
 
 ## Seeing and driving the guest
 
-The screen, mouse, and keyboard go through Virtualization's private `_VZVNCServer`, read by a small RFB client inside the VM's process. The server listens on every address, not only loopback, and cannot be told otherwise, so any machine on the network, or any guest through its gateway, can reach it; it therefore asks for a password, eight random characters made for each VM and known only to that VM's process, which answers the server's challenge itself. That is a private interface and can change with any macOS release. It is isolated in one file (`core/display/PrivateVNC.swift`) and every selector is checked before use.
+The screen, mouse, and keyboard go through Virtualization's private `_VZVNCServer`, read by a small RFB client inside the VM's process. The server listens on every address, not only loopback, and cannot be told otherwise, so any machine on the network, or any guest through its gateway, can reach it; it therefore asks for a password, eight random characters made for each VM and known only to that VM's process, which answers the server's challenge itself. That is a private interface and can change with any macOS release. It is isolated in one file ([PrivateVNC.swift](display/PrivateVNC.swift)) and every selector is checked before use.
 
 `shot` nudges the pointer 1 px and back first, which wakes a sleeping display without a click and leaves hover state alone. The server answers a still screen only once per connection, so each retry samples on a connection of its own. The VNC server shares the main queue with the VM, so the RFB client runs on a background queue.
 
@@ -85,9 +85,9 @@ The guest's size is read from the VNC framebuffer, not from Virtualization's dis
 | Fedora 44 GNOME | Settings > Displays: 1280x800 to 1024x768 | 1024x768 | stayed 1280x800; no event |
 | Windows 11 ARM64 | the display driver loads (1280x800 to 1024x768 about a minute in, and again after each of two resets) | each change | stayed 1280x800; no event |
 
-Host requests (`reconfigure`) are honored by macOS and by Linux's virtio GPU, up to a limit: 3840x2400 and 5120x2880 worked, and 16384x16384 left a Fedora guest stuck at 4096x2160, ignoring later requests, while the object reported what had been asked. Windows ignores them (accepted, observer called, no change), also with virtio-win's dynamic-resolution agent running (`vgpusrv.exe -i` and `viogpuap.exe` in `System32`, checked 2026-11-09 with `terrarium resize`); there, Windows lists two monitors on the one GPU, a 1024x768 primary that VNC shows and a 1280x800 secondary to its right. Windows' own Display resolution control is disabled with this driver.
+Host requests (`reconfigure`) are honored by macOS and by Linux's virtio GPU, up to a limit: 3840x2400 and 5120x2880 worked, and 16384x16384 left a Fedora guest stuck at 4096x2160, ignoring later requests, while the object reported what had been asked. Windows ignores them (accepted, observer called, no change), also with virtio-win's dynamic-resolution agent running; what was tried is under *Display size* in [docs/windows.md](../docs/windows.md#good-to-know).
 
-A guest that ignores host requests keeps its own size: Windows always, and GNOME once a mode has been chosen in its Settings (the window's resize still reaches Virtualization, which reports it to the observer, but the guest does not act). The [window](#the-run-window) therefore follows the guest's shape and never the other way round. Checked on Fedora GNOME on 2026-11-07: Settings to 1920x1080 turned a 640x400 window into 640x360.
+A guest that ignores host requests keeps its own size: Windows always, and GNOME once a mode has been chosen in its Settings (the window's resize still reaches Virtualization, which reports it to the observer, but the guest does not act). The [window](#the-run-window) therefore follows the guest's shape and never the other way around. Checked on Fedora GNOME on 2026-11-07: Settings to 1920x1080 turned a 640x400 window into 640x360.
 
 The VNC server announces a size change (the RFB desktop-size pseudo-encoding) on a connection held open and asking for a 1x1 corner of the screen, so nothing is polled and the owner is idle at 0.0% CPU; a thread reconnects when a Windows reset replaces the server. A booting guest passes through firmware modes (Windows sits at 1280x720 for about seven seconds after each reset), so `ps` shows a new size once it has held for a second. Guest-initiated changes in Fedora GNOME reached `ps` in about 1.6 seconds.
 
@@ -97,7 +97,3 @@ A `run` window never asks the guest to resize: the guest keeps its size (only th
 
 View > Match Guest to Window is the one request the host makes: it asks the guest for the window's size in pixels, and a guest that follows keeps the window's size, so the scale becomes 100%, pixel-exact. Checked on Fedora GNOME on 2026-11-07: a 1280x800-point window at 200% around a 1280x800 guest became a 2560x1600 guest in a window of the same size at 100%, taking about 11 seconds while the guest was still booting. After a mode chosen in GNOME's Settings, the request was ignored and nothing changed. Windows ignores it too (not rerun with this command).
 
-## Known gaps
-
-* the `run` window's scale, aspect, and Match Guest to Window were checked on Fedora through test hooks (since removed); the window on Windows and macOS, real edge drags, and the menus clicked by hand have not been tried
-* the Windows installed helper never updates itself

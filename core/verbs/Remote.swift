@@ -1,6 +1,7 @@
 import Foundation
 
-/// The verbs that act on a running VM: `shot`, `logs`, `click`, `type`, `key`, and `clipboard`.
+/// The verbs that act on a running VM, which its owner process serves: `shot`, `record`, `logs`, `click`, `move`, `resize`,
+/// `type`, `key`, `exec`, `tweak`, `clipboard`, `wait`, `put`, and `get`.
 public enum Remote {
     /// The VM the verb's first argument names (an ID, or a unique prefix).
     static func target(_ inv: Invocation) throws -> Runtime.Info {
