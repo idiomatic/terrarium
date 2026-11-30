@@ -29,6 +29,10 @@ extension Recipe {
         defer { Attached.eject(isoAttachment) }
         let wim = mounts[0].appendingPathComponent("sources/install.wim")
         guard fm.fileExists(atPath: wim.path) else { throw CLIError.failure("\(image.name) is not a Windows installer image: no sources/install.wim") }
+        // Copied with `copyItem`, which follows a symlink, so it must be the ISO's own file.
+        guard (try? wim.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])).map({ $0.isRegularFile == true && $0.isSymbolicLink != true }) == true else {
+            throw CLIError.failure("\(image.name)'s sources/install.wim is not a regular file")
+        }
         let index = try wimEditionIndex(wim)
         let wimBytes = (try fm.attributesOfItem(atPath: wim.path)[.size] as? Int) ?? 0
         let treeBytes = try treeSize(mounts[0], excluding: wim)
@@ -88,25 +92,54 @@ extension Recipe {
             throw CLIError.failure("\(wim.lastPathComponent) is not a WIM file")
         }
         // The XML resource's entry in the header: a 7-byte size, a flag byte, an 8-byte offset, an 8-byte original size.
-        func integer(_ range: Range<Int>) -> Int { header[range].enumerated().reduce(0) { $0 | Int($1.element) << (8 * $1.offset) } }
+        func integer(_ range: Range<Int>) -> UInt64 { header[range].enumerated().reduce(0) { $0 | UInt64($1.element) << (8 * $1.offset) } }
         let flags = header[79]
         let offset = integer(80..<88)
         let length = integer(88..<96)
-        guard flags & 0x04 == 0, length > 0, length < (64 << 20) else { throw CLIError.failure("cannot read the WIM's image list") }
-        try handle.seek(toOffset: UInt64(offset))
-        guard let xml = try handle.read(upToCount: length), let text = String(data: xml, encoding: .utf16LittleEndian) else {
+        let size = try handle.seekToEnd()
+        guard flags & 0x04 == 0, length > 0, length < (64 << 20), offset <= size, length <= size - offset else {
             throw CLIError.failure("cannot read the WIM's image list")
         }
-        let images = try NSRegularExpression(pattern: #"<IMAGE INDEX="(\d+)">(.*?)</IMAGE>"#, options: [.dotMatchesLineSeparators])
-        var first: Int?
-        for match in images.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
-            guard let indexRange = Range(match.range(at: 1), in: text), let bodyRange = Range(match.range(at: 2), in: text),
-                  let index = Int(text[indexRange]) else { continue }
-            first = first ?? index
-            if text[bodyRange].contains("<EDITIONID>Professional</EDITIONID>") { return index }
+        try handle.seek(toOffset: offset)
+        guard let xml = try handle.read(upToCount: Int(length)), let text = String(data: xml, encoding: .utf16LittleEndian) else {
+            throw CLIError.failure("cannot read the WIM's image list")
         }
-        guard let first else { throw CLIError.failure("the WIM lists no images") }
+        guard let first = editionIndex(inWIMXML: text) else { throw CLIError.failure("the WIM lists no images") }
         note("terrarium: the installer has no Professional edition; installing its image \(first)")
+        return first
+    }
+
+    /// The Professional edition's index in a WIM's XML, else the first image's (nil when it lists none). Each image is
+    /// found from its end back to the nearest start, over the text's bytes, so every byte is looked at a bounded number
+    /// of times and text from the image cannot make it slow.
+    static func editionIndex(inWIMXML text: String) -> Int? {
+        let bytes = Array(text.utf8)
+        let opening = Array(#"<IMAGE INDEX=""#.utf8), closing = Array("</IMAGE>".utf8)
+        let professional = Array("<EDITIONID>Professional</EDITIONID>".utf8)
+        func matches(_ pattern: [UInt8], at i: Int) -> Bool {
+            i >= 0 && i + pattern.count <= bytes.count && bytes[i..<i + pattern.count].elementsEqual(pattern)
+        }
+        var first: Int?
+        var segmentStart = 0
+        var i = 0
+        while i + closing.count <= bytes.count {
+            guard matches(closing, at: i) else { i += 1; continue }
+            // The nearest start before this end, not before the previous end.
+            var start = i - opening.count
+            while start >= segmentStart, !matches(opening, at: start) { start -= 1 }
+            if start >= segmentStart {
+                let body = bytes[(start + opening.count)..<i]
+                let digits = body.prefix { $0 >= 0x30 && $0 <= 0x39 }
+                if !digits.isEmpty, digits.count < 10, body.dropFirst(digits.count).first == 0x22,
+                   let index = Int(String(decoding: digits, as: UTF8.self)) {
+                    first = first ?? index
+                    let found = body.indices.contains { j in j + professional.count <= i && bytes[j..<j + professional.count].elementsEqual(professional) }
+                    if found { return index }
+                }
+            }
+            i += closing.count
+            segmentStart = i
+        }
         return first
     }
 }

@@ -27,6 +27,7 @@ struct LayerManifest: Codable {
     /// The manifest of the layer at `bundle`. A directory without one is not a layer; one saved by an earlier terrarium
     /// (version 1, an installed guest) is refused.
     static func read(_ bundle: URL) throws -> LayerManifest {
+        try refuseLinks(in: bundle)
         guard let data = try? Data(contentsOf: bundle.appendingPathComponent(fileName)) else {
             throw CLIError.failure("\(bundle.path) is not a layer: no \(fileName)")
         }
@@ -44,6 +45,19 @@ struct LayerManifest: Codable {
             throw CLIError.failure("layer \(bundle.lastPathComponent) is damaged: its \(fileName) is incomplete")
         }
         return manifest
+    }
+
+    /// A layer may come from anywhere, so everything in it must be a regular file or a directory: a symlink there would
+    /// hand the guest a file of the Mac's as a disk.
+    private static func refuseLinks(in bundle: URL) throws {
+        guard let items = FileManager.default.enumerator(atPath: bundle.path) else { return }
+        for case let item as String in items {
+            var info = stat()
+            guard lstat(bundle.appendingPathComponent(item).path, &info) == 0,
+                  info.st_mode & S_IFMT == S_IFREG || info.st_mode & S_IFMT == S_IFDIR else {
+                throw CLIError.failure("layer \(bundle.lastPathComponent) is damaged: \(item) is not a regular file")
+            }
+        }
     }
 
     func write(to bundle: URL) throws {

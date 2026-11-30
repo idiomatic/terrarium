@@ -25,6 +25,13 @@
 * to check a Windows install's result, the Mac mounted the boot disk the guest
   had written, handing its file system to the Mac's drivers; terrarium now
   reads `install.ok` and `install.log` from it in-process
+* `pull` of a small crafted image could expand it until the Mac's disk was
+  full; it now stops while 2 GiB are still free
+* a layer could hold symlinks, which handed the guest a file of the Mac's as a
+  disk; a layer holding anything but regular files and directories is refused
+* a crafted Windows ISO could crash media building (a WIM offset with its top
+  bit set) or stall it (image entries without ends), or have a symlink for
+  `install.wim`, which was then copied from the Mac; all are refused
 * a `--password` given to `start` (over MCP too) was an argument of the VM's
   process for its whole life, where `/bin/ps` showed it to every account on the
   Mac; that process now reads it from a file only you can read, and removes it

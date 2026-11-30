@@ -56,11 +56,8 @@ CI skips a push or pull request that changes only documentation (Markdown, SVG, 
 
 From the security audit:
 
-* **A small image can fill the disk** (low): a qcow2's tables can point every cluster at one data cluster, and `.xz` and `.gz` expand too; `pull` should check free space.
-* **A crafted Windows ISO crashes or stalls media building** (low): a WIM offset with its top bit set traps, and the edition regex is quadratic on unclosed tags.
 * **The macOS install's SSH trusts any host key and the newest lease for the MAC** (low): a VM on the NAT network that spoofs the address gets the password. Pin the key on first use in `vms/<id>/`, and use `Networks.lease`'s unexpired, in-subnet lease.
 * **Guest-controlled files grow without limit** (low): `console.log`, `logs` (read whole), and `get`.
-* **Layer bundles and the Windows ISO's `install.wim` may be symlinks** (low): a layer from elsewhere could hand the guest a host file as a disk. Require regular files.
 * **Saving into a world-writable directory** (low): the partial bundle's name is predictable and its files 0644, and lock files are opened without `O_NOFOLLOW`.
 * **The support directory takes the umask** (low): fine under `~/Library` (0700), not under a shared `TERRARIUM_SUPPORT`; make it 0700.
 * **Guest text reaches the terminal unfiltered** (low): strip control characters from the error and log text terrarium prints itself; `exec` output stays raw.

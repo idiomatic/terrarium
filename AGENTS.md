@@ -171,6 +171,7 @@ Each takes the VM first, as `VM`: its ID or a unique prefix of it. There is no d
 * IMAGE is `<name>-<hash>`, a name without the hash that only one image has, or a unique prefix of the full name; an empty IMAGE or VM matches nothing
 * `pull` writes `*.partial.<pid>.<n>` (`n` counts the process's pulls, so concurrent ones keep apart), then renames it `<name>-<hash>.img`, the hash (16 hex digits) covering the source bytes and the converter's recipe version, keeping an existing file of that name; a local PATH needing no conversion is cloned with `clonefile(2)` when on the store's APFS volume, else copied; PATH must be a file, not a bundle
 * `pull` identifies compression by magic bytes and decompresses `.xz` with the `Compression` framework's `COMPRESSION_LZMA` and `.gz` with `gunzip`, writing zero blocks as holes
+* `pull` stops, removing what it wrote, when expanding an image would leave less than 2 GiB free on the store's volume (checked every 256 MiB written), since a small file can expand to any size
 * `pull` extracts the one file of a tar archive (magic `ustar`; an archive of several files is refused) and writes zero blocks as holes
 * `pull` converts with `diskutil image create from` only when `diskutil image info` reports a format other than RAW; raw disks, ISOs, and macOS restore images (zip files) are stored as is
 * `pull` converts a qcow2 image (magic `QFI\xFB`; version 2 or 3, plain or zlib-compressed clusters, no backing file, encryption, or extended features, tables within the file, a disk of at most 64 TiB; else refused) to RAW in-process; `start` and `run` refuse a stored qcow2 image
@@ -192,7 +193,7 @@ One saved object, a layer, that descends from an image or another layer. Terms f
 * the files in `chain/` are `clonefile(2)` clones (off the store's APFS volume, `copyfile(3)` copies that keep holes), never hard links: moving or deleting a parent leaves its children whole, and its space is freed with the last clone
 * a VM opens `chain/` files read-only and writes only its own delta, in `vms/<id>/`, discarded on `stop` unless saved with `commit`; what it started from is never written
 * DiskImageKit refuses a layer whose parent UUID is not the layer below it; a layer on a raw disk has none, and the manifest's ids (new at every `commit`) with the rule that `chain/` files are never written keep a child on the contents it was made from
-* a directory without a manifest is not a layer; a layer with another `version` was saved by an earlier terrarium and is refused; a missing chain file is "layer NAME is damaged"
+* a directory without a manifest is not a layer; a layer with another `version` was saved by an earlier terrarium and is refused; a missing chain file is "layer NAME is damaged"; everything in a layer must be a regular file or a directory, since a symlink there would hand the guest a file of the Mac's as a disk
 
 ### store
 

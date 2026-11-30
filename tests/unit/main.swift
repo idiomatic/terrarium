@@ -73,6 +73,28 @@ do {
 } catch {
     check("synthetic WIM files", false, error)
 }
+do {
+    // An XML resource offset with its top bit set, which a signed integer read as negative.
+    let near = try wim(editions)
+    defer { try? FileManager.default.removeItem(at: near) }
+    var bytes = try Data(contentsOf: near)
+    bytes[87] = 0x80
+    let far = FileManager.default.temporaryDirectory.appendingPathComponent("terrarium-unit-\(UUID().uuidString).wim")
+    try bytes.write(to: far)
+    defer { try? FileManager.default.removeItem(at: far) }
+    check("a WIM whose image list lies past its end is refused, not a crash", (try? Recipe.wimEditionIndex(far)) == nil)
+} catch {
+    check("a WIM with a far offset", false, error)
+}
+let unclosed = String(repeating: #"<IMAGE INDEX="1">x"#, count: 200_000)
+let began = Date()
+check("unclosed images are read in linear time", Recipe.editionIndex(inWIMXML: unclosed) == nil && Date().timeIntervalSince(began) < 5, Date().timeIntervalSince(began))
+let manyStarts = String(repeating: #"<IMAGE INDEX="1">x"#, count: 200_000) + "</IMAGE>"
+let began2 = Date()
+check("many starts and one end are read in linear time", Recipe.editionIndex(inWIMXML: manyStarts) == 1 && Date().timeIntervalSince(began2) < 5, Date().timeIntervalSince(began2))
+check("an image inside another's body is read from its own start",
+      Recipe.editionIndex(inWIMXML: #"<IMAGE INDEX="1"><IMAGE INDEX="2"><EDITIONID>Professional</EDITIONID></IMAGE>"#) == 2)
+
 
 // MARK: Windows answer file
 
@@ -355,6 +377,25 @@ check("--crop refuses a negative corner, a side under 16, and a wrong count",
       Remote.parseCrop("-1,0,100,100") == nil && Remote.parseCrop("0,0,15,100") == nil && Remote.parseCrop("0,0,100") == nil && Remote.parseCrop("a,b,c,d") == nil)
 check("a frame of another shape is fitted with bars, centered", Recorder.fit(CGSize(width: 1000, height: 500), in: CGSize(width: 1000, height: 1000)) == CGRect(x: 0, y: 250, width: 1000, height: 500))
 check("a frame of the same shape fills the output", Recorder.fit(CGSize(width: 2048, height: 1536), in: CGSize(width: 1024, height: 768)) == CGRect(x: 0, y: 0, width: 1024, height: 768))
+
+// MARK: free space while expanding an image
+
+do {
+    let out = FileManager.default.temporaryDirectory.appendingPathComponent("sparse-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: out) }
+    let (every, keep) = (SparseWriter.checkEvery, SparseWriter.keepFree)
+    SparseWriter.checkEvery = 1 << 20
+    SparseWriter.keepFree = UInt64.max / 2
+    defer { (SparseWriter.checkEvery, SparseWriter.keepFree) = (every, keep) }
+    let writer = try SparseWriter(out)
+    var refused = false
+    for _ in 0..<4 {
+        do { try writer.write(Data(repeating: 1, count: 1 << 20)) } catch { refused = "\(error)".contains("free"); break }
+    }
+    check("an image that would leave too little free space is refused while it is written", refused)
+} catch {
+    check("a sparse writer", false, error)
+}
 
 // MARK: FAT volumes a guest wrote, read in-process
 
