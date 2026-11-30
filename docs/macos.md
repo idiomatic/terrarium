@@ -2,7 +2,7 @@
 
 ## Walkthrough
 
-You need a macOS restore image (an IPSW) of the macOS this Mac runs; Apple's catalog lists it, and the 27.2 build is 25.6 GB. Keep about 60 GB free: the image, plus about 35 GB while installing (the saved guest is about 26 GB). With `--user USERNAME` and `--accept-license` together, the guest gets that account (a random password, printed by `terrarium start`, or `--password PW` (**WARNING:** `/bin/ps` shows it)), automatic login, and Remote Login; without them it stops at Setup Assistant. Pull the image once, for every example below:
+You need a macOS restore image (an IPSW) of the macOS this Mac runs; Apple's catalog lists it, and the 27.2 build is 25.6 GB. Keep about 60 GB free: the image, plus about 35 GB while installing (the saved guest is about 26 GB). With `--user USERNAME` and `--accept-license` together, the guest gets that account (a random password, printed by `terrarium start`, or `--password PW` (**WARNING:** `/bin/ps` shows it until `start` returns)), automatic login, and Remote Login; without them it stops at Setup Assistant. Pull the image once, for every example below:
 
 ```
 terrarium pull https://updates.cdn-apple.com/2026FallFCS/\

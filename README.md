@@ -94,7 +94,7 @@ Recipes today: `--install` takes `alpine`, `windows`, and `macos`; `--provision`
 ## Good to know
 
 * `terrarium stop` powers the VM off; it does not ask the guest to shut down.
-* `/bin/ps` shows a password given with `--password`.
+* `/bin/ps` shows a password given with `--password PW` while the command runs (`start` until it returns, `run` for the VM's life); `run --password -` reads it from standard input instead, and MCP's `start` passes it in a file only you can read.
 * A guest's screen and keyboard are served on a loopback VNC port with no authentication, so any local process, including another user's, can watch and drive every running guest.
 * terrarium relies on private Virtualization interfaces for the screen and keyboard, which can change with any macOS release.
 * Windows and macOS guests are installed from the vendors' images under the vendors' licenses, which are yours to accept.

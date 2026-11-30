@@ -55,7 +55,6 @@ CI skips a push or pull request that changes only documentation (Markdown, SVG, 
 From the security audit:
 
 * **The Windows install's result is read by mounting the guest's boot disk** (medium): the host mounts a file system the guest wrote, and reads `install.log`, which could be a symlink. Read the FAT volume in-process, or report the result on the console as the Alpine install does.
-* **`--password` is in `__serve`'s arguments** (medium with other accounts on the Mac): `ps` shows it to them. Pass it in a 0600 file in `vms/<id>/`, which would also allow `start --password -`.
 * **A small image can fill the disk** (low): a qcow2's tables can point every cluster at one data cluster, and `.xz` and `.gz` expand too; `pull` should check free space.
 * **A crafted Windows ISO crashes or stalls media building** (low): a WIM offset with its top bit set traps, and the edition regex is quadratic on unclosed tags.
 * **The macOS install's SSH trusts any host key and the newest lease for the MAC** (low): a VM on the NAT network that spoofs the address gets the password. Pin the key on first use in `vms/<id>/`, and use `Networks.lease`'s unexpired, in-subnet lease.

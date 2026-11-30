@@ -2,7 +2,7 @@
 
 ## Walkthrough
 
-You need Microsoft's Windows 11 ARM64 ISO from [its download page](https://www.microsoft.com/software-download/windows11arm64); the link expires, so save the file. The first install downloads the virtio-win drivers and builds about 9 GB of installer media once per ISO. The install makes an administrator (`terra`, or the name `--user USERNAME` gives) with automatic login; `terrarium start` prints its random password once, and `--password PW` chooses it instead (**WARNING:** `/bin/ps` shows it). Pull the ISO once, for the examples below:
+You need Microsoft's Windows 11 ARM64 ISO from [its download page](https://www.microsoft.com/software-download/windows11arm64); the link expires, so save the file. The first install downloads the virtio-win drivers and builds about 9 GB of installer media once per ISO. The install makes an administrator (`terra`, or the name `--user USERNAME` gives) with automatic login; `terrarium start` prints its random password once, and `--password PW` chooses it instead (**WARNING:** `/bin/ps` shows it until `start` returns). Pull the ISO once, for the examples below:
 
 ```
 terrarium pull ~/Downloads/Win11_Arm64.iso

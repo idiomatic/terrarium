@@ -195,8 +195,8 @@ public enum Launch {
         return line
     }
 
-    /// The detached owner process that `start` spawns. Arguments: `__serve ID IMAGE|- RECIPE|- MEMORY|- CPUS|- p:PASSWORD|- accept|- USERNAME|- TWEAKS|- DISK|- LAYER|- keep|- SAVE|- BY NETWORKS|- DENSITY`,
-    /// the tweaks separated by commas; LAYER is the layer's path, `keep` is `--clone` or `--continue`, SAVE is the layer
+    /// The detached owner process that `start` spawns. Arguments: `__serve ID IMAGE|- RECIPE|- MEMORY|- CPUS|- given|- accept|- USERNAME|- TWEAKS|- DISK|- LAYER|- keep|- SAVE|- BY NETWORKS|- DENSITY`,
+    /// `given` meaning the caller's password is in `vms/ID/given-password`; the tweaks separated by commas; LAYER is the layer's path, `keep` is `--clone` or `--continue`, SAVE is the layer
     /// to save when the VM stops, BY is `--by`, NETWORKS the networks to join, `NAME:KEY` separated by commas, and DENSITY `standard` or
     /// `retina`.
     public static func serve(_ args: [String]) throws -> Never {
@@ -216,7 +216,7 @@ public enum Launch {
             image: image, layer: layer, manifest: try layer.map(LayerManifest.read), save: save,
             recipe: Recipe(encoded: args[3]), resources: Resources(memoryMB: Int(args[4]), cpus: Int(args[5]), density: density),
             user: args[8] == "-" ? nil : args[8],
-            password: args[6].hasPrefix("p:") ? String(args[6].dropFirst(2)) : nil,
+            password: args[6] == "given" ? try takeGivenPassword(args[1]) : nil,
             diskGB: Int(args[10]),
             acceptLicense: args[7] == "accept",
             tweaks: args[9] == "-" ? [] : args[9].split(separator: ",").map(String.init), by: args[14])
@@ -225,6 +225,29 @@ public enum Launch {
             return parts.count == 2 ? (parts[0], parts[1]) : nil
         }
         Owner.serve(id: args[1], request: request, makeUI: nil)
+    }
+
+    /// The file through which `start` hands the caller's password to the VM's process: an argument would show in `/bin/ps`
+    /// to every account on the Mac.
+    private static func givenPasswordFile(_ id: String) -> URL { Runtime.dir(id).appendingPathComponent("given-password") }
+
+    /// Writes the caller's password for the VM's process, readable by this account alone (in a 0700 directory, too).
+    private static func givePassword(_ password: String, to id: String) throws {
+        let fd = open(givenPasswordFile(id).path, O_CREAT | O_EXCL | O_WRONLY | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        guard fd >= 0 else { throw CLIError.failure("cannot pass the password to the VM's process: \(String(cString: strerror(errno)))") }
+        defer { close(fd) }
+        let bytes = Array(password.utf8)
+        guard write(fd, bytes, bytes.count) == bytes.count else { throw CLIError.failure("cannot pass the password to the VM's process") }
+    }
+
+    /// Reads the password `start` gave, and removes its file, so it is kept only in memory.
+    private static func takeGivenPassword(_ id: String) throws -> String {
+        let file = givenPasswordFile(id)
+        defer { try? FileManager.default.removeItem(at: file) }
+        guard let password = try? String(contentsOf: file, encoding: .utf8), !password.isEmpty else {
+            throw CLIError.failure("the password start gave is missing")
+        }
+        return password
     }
 
     /// The account a VM's recipe made and the random password it generated (kept in `vms/<id>/`, read from there while the VM
@@ -242,7 +265,7 @@ public enum Launch {
     /// Starts a detached owner process and returns the VM's ID once the VM is running.
     /// `progress` receives the owner's notes as they are written (default: the terminal's standard error).
     public static func start(_ inv: Invocation, progress: ((String) -> Void)? = nil) throws -> String {
-        guard inv.values["password"] != "-" else { throw CLIError.usage("--password - reads the password from standard input, for run only: start passes it to its VM's process as an argument") }
+        guard inv.values["password"] != "-" else { throw CLIError.usage("--password - reads the password from standard input, for run only") }
         let request = try prepare(inv)
         let recipe = request.recipe
         // A headless VM nobody can ask must say what becomes of its work.
@@ -256,10 +279,10 @@ public enum Launch {
         }
         let id = try Runtime.newID()
         let log = Runtime.dir(id).appendingPathComponent("serve.log")
-        // The password is an argument, so `/bin/ps` shows it. A leading `p:` tells it from "no password".
+        if let password = request.password { try givePassword(password, to: id) }
         var arguments: [String] = ["__serve", id, request.image?.name ?? "-", recipe?.encoded ?? "-"]
         arguments += [request.resources.memoryMB.map(String.init) ?? "-", request.resources.cpus.map(String.init) ?? "-"]
-        arguments += [request.password.map { "p:" + $0 } ?? "-", request.acceptLicense ? "accept" : "-", request.user ?? "-"]
+        arguments += [request.password == nil ? "-" : "given", request.acceptLicense ? "accept" : "-", request.user ?? "-"]
         arguments += [request.tweaks.isEmpty ? "-" : request.tweaks.joined(separator: ","), request.diskGB.map(String.init) ?? "-"]
         arguments += [request.layer?.path ?? "-", request.save.keepsDelta ? "keep" : "-", request.save.target?.path ?? "-", request.by]
         arguments.append(request.networks.isEmpty ? "-" : request.networks.map { "\($0.name):\($0.key)" }.joined(separator: ","))
