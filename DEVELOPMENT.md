@@ -9,7 +9,8 @@ When each routine task was last done, and the commit it looked at, so the next c
 | Task | Done | Commit | Notes |
 | --- | --- | --- | --- |
 | Code review | 2026-11-23 | `8f49127` | All the code (about 13,000 lines), in five parts; 66 findings (4 high, about 25 medium), fixed through `bf7a333`, one wrong (`LayerLock.isFree` is used); those left are under [Open](#open) |
-| Security audit | never | | |
+| Security audit | 2026-11-30 | `36b3abb` | All the code, in three parts (the host's parsing of guest and image bytes; local access, secrets, and CI; the guest helper and recipes); its one high finding fixed in `7256995`, the rest under [Open](#open) |
+| Documentation audit | 2026-11-30 | `36b3abb` | [AGENTS.md](AGENTS.md) against the code, and every other doc; findings under [Open](#open) |
 
 ## Building
 
@@ -50,6 +51,39 @@ CI skips a push or pull request that changes only documentation (Markdown, SVG, 
 * **`layers` sizes**: each layer's unique bytes against those it shares, from the physical extents (`F_LOG2PHYS_EXT`), so `layers` shows what `rm` would free. Today DELTA and CHAIN are the allocated bytes of a bundle's own files and of its clones.
 
 ### Open
+
+From the security audit:
+
+* **Any vsock peer reaches the helper** (medium; high on Windows if confirmed): neither helper checks the peer's CID, so a process in the guest that can connect to the guest's own CID (Windows `viosock` loops back; Linux with `vsock_loopback` loaded; macOS unknown) gets the helper's rights: root, `sudo`, or the elevated administrator. Accept only CID 2, the host.
+* **The Windows helper's folder is likely writable by any user** (medium, to verify with `icacls`): `C:\terrarium` inherits Authenticated Users' modify right from `C:\`, and its helper runs elevated at every logon. `SetupComplete.cmd` should reset its ACL.
+* **The Windows install's result is read by mounting the guest's boot disk** (medium): the host mounts a file system the guest wrote, and reads `install.log`, which could be a symlink. Read the FAT volume in-process, or report the result on the console as the Alpine install does.
+* **`--password` is in `__serve`'s arguments** (medium with other accounts on the Mac): `ps` shows it to them. Pass it in a 0600 file in `vms/<id>/`, which would also allow `start --password -`.
+* **A small image can fill the disk** (low): a qcow2's tables can point every cluster at one data cluster, and `.xz` and `.gz` expand too; `pull` should check free space.
+* **A crafted Windows ISO crashes or stalls media building** (low): a WIM offset with its top bit set traps, and the edition regex is quadratic on unclosed tags.
+* **The macOS install's SSH trusts any host key and the newest lease for the MAC** (low): a VM on the NAT network that spoofs the address gets the password. Pin the key on first use in `vms/<id>/`, and use `Networks.lease`'s unexpired, in-subnet lease.
+* **Guest-controlled files grow without limit** (low): `console.log`, `logs` (read whole), and `get`.
+* **A guest user can serve port 4242 while the helper is down** (low): Alpine's OpenRC service does not restart it.
+* **`put` and `get` follow symlinks as the helper** (low), and **`put` sets the mode, setuid included, before the data arrives** (low).
+* **The helper allocates a frame's declared length before reading it, with no limit on connections or a read timeout** (low).
+* **Windows commands inherit the helper's sockets** (low): set them not inheritable.
+* **Layer bundles and the Windows ISO's `install.wim` may be symlinks** (low): a layer from elsewhere could hand the guest a host file as a disk. Require regular files.
+* **Saving into a world-writable directory** (low): the partial bundle's name is predictable and its files 0644, and lock files are opened without `O_NOFOLLOW`.
+* **The support directory takes the umask** (low): fine under `~/Library` (0700), not under a shared `TERRARIUM_SUPPORT`; make it 0700.
+* **Guest text reaches the terminal unfiltered** (low): strip control characters from the error and log text terrarium prints itself; `exec` output stays raw.
+* **CI** (low): actions pinned by tag, not commit; no `permissions:` block; Zig from Homebrew, unpinned.
+* **Hardening**: the control socket could check `getpeereid`; the extracted virtio-win drivers are not checked again after their ISO's hash; the helper's instance ID should be 16 hex digits; the Alpine install's `echo` of the password should be `printf`.
+
+From the documentation audit:
+
+* **Walkthroughs that fail**: [docs/linux.md](docs/linux.md) and [docs/verbs.md](docs/verbs.md) name a layer `alpine`, a prefix of the image's name, which is refused; [docs/windows.md](docs/windows.md) and [core/README.md](core/README.md) leave out `VM`; [docs/macos.md](docs/macos.md)'s `shutdown` needs `sudo`; [docs/verbs.md](docs/verbs.md)'s `--provision alpine` layer of a live ISO has no helper.
+* **Stale or wrong statements**: [README.md](README.md) still says VNC has no authentication, lists no `combustion`, and lacks "How it was made"; [DEVELOPMENT.md](DEVELOPMENT.md) says docs-only pushes skip the docs check; [docs.yml](.github/workflows/docs.yml) runs on pushes to `main` only, not every push; [ui/README.md](ui/README.md)'s menus are incomplete; [tools/README.md](tools/README.md) polls `exec` instead of `wait`; the specifications index misses Combustion and vmnet.
+* **[AGENTS.md](AGENTS.md) contradicted by the code**, where the code is wrong: a flag given twice is accepted; MCP `args: null` is refused; `key` refuses `ctrl++`, which `Input` accepts; `ps` shows `tweaking TWEAK` before the helper answers. Where the spec is: both Linux tweaks "after any others"; the CPU and memory defaults; VirtioFS, unused; `Remote.exec`, now `Remote.stream`; `nocloud-password`; a newer layer `version`; the flush note only for guests given a helper; nocloud's two misreads from 12; MCP's integer and array types; what `zig build test` runs.
+* **Unstated in [AGENTS.md](AGENTS.md)**: exit codes and `help`; `start`'s time limits; `--tweak`'s 10-minute wait and its rerun after a Windows reset; `rmi` of an image a VM uses (a later commit fails); key names; `pull`'s HTTPS upgrade; `get`'s partial file; `network`'s other lock files.
+* **Spec trivia and repeats**: passwords "printed once" in four places, `--accept-license` in three; `__serve`'s argument list, overlay colors, and Send Key items belong in READMEs.
+* **Code rules**: `--tweak` and the pre-commit flush pass helper frames to themselves over a `socketpair`, and option values stay strings, parsed again where used (no serialization within a process); owner requests are dictionaries read field by field; the helper's tests start raw threads, not `std.Io` tasks.
+* **Links and wording**: bare file names in [cli/README.md](cli/README.md), [ui/README.md](ui/README.md), [guest/README.md](guest/README.md), [tests/README.md](tests/README.md), [tools/README.md](tools/README.md), [core/README.md](core/README.md), and the recipe READMEs; "cancelled" and "greyed"; Windows display findings in two places; [core/README.md](core/README.md)'s "Known gaps" belong here.
+
+From earlier:
 
 * **A VM still starting, taken for a dead one** (from the code review): a directory under `vms/` with no `info.json` yet is removed after 5 s. The processes `start` spawns no longer sweep, which closes the case reported; deciding liveness by a lock the owner holds from the start would close it for good.
 * **A macOS guest's commands can inherit a connection** (from the code review): macOS has no `accept4`, so a command the helper spawns between another connection's `accept` and its close-on-exec can hold that connection open, hiding its host's hang-up.
