@@ -61,7 +61,6 @@ From the security audit:
 
 From the documentation audit:
 
-* **[AGENTS.md](AGENTS.md) contradicted by the code**, where the code is wrong: a flag given twice is accepted; MCP `args: null` is refused; `key` refuses `ctrl++`, which `Input` accepts; `ps` shows `tweaking TWEAK` before the helper answers.
 * **Code rules**: `--tweak` and the pre-commit flush pass helper frames to themselves over a `socketpair`, and option values stay strings, parsed again where used (no serialization within a process); owner requests are dictionaries read field by field; the helper's tests start raw threads, not `std.Io` tasks.
 
 From earlier:

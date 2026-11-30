@@ -140,6 +140,13 @@ do {
     check("ctrl++ names the plus key under Control", plus.first.map { $0 == (0xffe3, true) } == true && plus.contains { $0.0 == 0x3d || $0.0 == 0x2b }, keys(plus))
     check("a chord of only '+' is the plus key", (try? Input.chord("+")) != nil)
     check("a chord ending in a lone '+' after a modifier still needs a key", (try? Input.chord("ctrl+")) == nil)
+    check("checkChord accepts what the keyboard does: ctrl++, +, and modifiers in any case",
+          ["ctrl++", "+", "CTRL+a", "Shift+Tab"].allSatisfy { (try? checkChord($0)) != nil })
+    check("checkChord refuses what the keyboard does: ctrl+, a bad modifier, and an unknown key",
+          ["ctrl+", "hyper+a", "ctrl+nosuchkey", ""].allSatisfy { (try? checkChord($0)) == nil && (try? Input.chord($0)) == nil })
+    let execVerb = allVerbs.first { $0.name == "exec" }!
+    let nullArgs = try? invocation(execVerb, arguments: ["vm": "zz", "command": "true", "args": NSNull()])
+    check("an exec's args given as null count as left out", nullArgs?.rest == [], nullArgs.map { "\($0.rest)" } ?? "refused")
     let crlf = try Input.text("a\r\nb\rc")
     check("CRLF and CR type Return", crlf.filter { $0 == (0xff0d, true) }.count == 2, keys(crlf))
 } catch {

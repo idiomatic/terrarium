@@ -57,6 +57,13 @@
 * `rmi` removed an image a running VM had started from, whose commit then
   failed; it is refused until the VM stops
 * `help exec` put `--timeout` before VM, where `exec` does not take it
+* a flag given twice on the command line (`--retina --retina`) was taken; it is
+  now a usage error, as a repeated option with a value is
+* over MCP, `exec` refused `args` given as `null`; it now counts as left out
+* `key` refused the chords `ctrl++` and `+`, and modifiers in capitals, that it
+  can send; it now checks a chord with the parse that sends it
+* `ps` showed `tweaking TWEAK` while still waiting for the guest's helper; it
+  now shows plain `tweaking` until the helper answers
 
 ## 0.5.0 (2026-11-23)
 

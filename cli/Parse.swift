@@ -24,7 +24,7 @@ func parse(_ verb: Verb, _ argv: [String]) throws -> Invocation {
             }
             guard opt.metavar != nil else {
                 if inline != nil { throw CLIError.usage("--\(name) takes no value") }
-                inv.flags.insert(opt.name)
+                guard inv.flags.insert(opt.name).inserted else { throw CLIError.usage("--\(name) is given twice") }
                 continue
             }
             let value = try inline ?? next(argv, &i, "--\(name)")

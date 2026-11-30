@@ -95,13 +95,14 @@ extension Owner {
         } catch {
             return failAndExit(["terrarium: tweak \(name) cannot run: \((error as? CLIError)?.message ?? "\(error)")"])
         }
-        info.state = .tweaking(name)
-        try? Runtime.write(info)
         let resetsBefore = resets
         connectHelper(until: Date().addingTimeInterval(Owner.bootWait)) { [self] connection in
             guard let connection else {
                 return failAndExit(["terrarium: tweak \(name) failed (the guest's helper did not answer)"])
             }
+            // Named only now: until the helper answers, `ps` shows plain `tweaking`, as the guest is still booting.
+            info.state = .tweaking(name)
+            try? Runtime.write(info)
             DispatchQueue.global().async { [self] in
                 let (status, output) = Owner.collect(script, over: connection)
                 DispatchQueue.main.async { [self] in

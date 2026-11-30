@@ -36,11 +36,12 @@ public func checkValue(_ value: String, _ kind: Kind, _ label: String) throws {
     }
 }
 
+/// Refuses a chord `key` would refuse, by the parse `key` itself uses, so the two cannot disagree.
 public func checkChord(_ chord: String) throws {
-    let parts = chord.split(separator: "+", omittingEmptySubsequences: false).map(String.init)
-    guard let key = parts.last, !key.isEmpty else { throw CLIError.usage("chord: missing key in '\(chord)'") }
-    for m in parts.dropLast() where !chordModifiers.contains(m) {
-        throw CLIError.usage("chord: unknown modifier '\(m)' (use \(chordModifiers.sorted().joined(separator: ", ")))")
+    do {
+        _ = try Input.chord(chord)
+    } catch let error as CLIError {
+        throw CLIError.usage("chord: \(error.message) (modifiers: \(chordModifiers.sorted().joined(separator: ", ")))")
     }
 }
 
@@ -86,8 +87,8 @@ public func invocation(_ verb: Verb, arguments: [String: Any]) throws -> Invocat
             inv.values[o.name] = string
         }
     }
-    if verb.passthrough != nil, let value = arguments["args"] {
-        unknown.remove("args")
+    if verb.passthrough != nil { unknown.remove("args") }
+    if verb.passthrough != nil, let value = arguments["args"], !(value is NSNull) {
         guard let list = value as? [Any] else { throw CLIError.usage("args: expected a list of strings") }
         inv.rest = try list.map { try text($0, "args") }
     }
