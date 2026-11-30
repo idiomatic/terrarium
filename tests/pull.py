@@ -114,6 +114,10 @@ disk = os.urandom(CS) + bytes(3 * CS) + os.urandom(1024)
 stored("a tar archive of one raw disk, with a zero stretch", tar_of([("disk.raw", disk)]), ".tar", disk)
 stored("a .tar.gz of one raw disk", tar_of([("disk.raw", disk)], True), ".tar.gz", disk)
 stored("a .tar.gz of a qcow2 image", tar_of([("disk.qcow2", image)], True), ".tar.gz", expected)
+# A member named like an option is a name, not an option that runs a program.
+mark = os.path.join(tempfile.mkdtemp(), "ran")
+stored("a member named like a tar option is extracted as a file", tar_of([("--use-compress-program=/usr/bin/touch " + mark, disk)]), ".tar", disk)
+check("a member named like a tar option runs nothing", not os.path.exists(mark))
 r = pull(tar_of([("a.raw", disk), ("b.raw", disk)]), ".tar")
 check("a tar archive of several files is refused", r.returncode != 0 and "2 files" in r.stderr and r.stdout.strip() == "", r.stderr)
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Security
+
+* `pull` of a tar archive whose one file was named like a `tar` option (such as
+  `--use-compress-program=…`) ran a program of the archive's choosing on the
+  Mac; the name is now always taken as a name
+
 ## 0.5.0 (2026-11-23)
 
 ### Added
