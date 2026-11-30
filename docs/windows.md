@@ -2,74 +2,95 @@
 
 ## Walkthrough
 
-You need Microsoft's Windows 11 ARM64 ISO from [its download page](https://www.microsoft.com/software-download/windows11arm64); the link expires, so save the file. The first install downloads the virtio-win drivers and builds about 9 GB of installer media once per ISO. The install makes an administrator (`terra`, or the name `--user USERNAME` gives) with automatic login; `terrarium start` prints its random password once, and `--password PW` chooses it instead (**WARNING:** `/bin/ps` shows it until `start` returns). Pull the ISO once, for the examples below:
+You need Microsoft's Windows 11 ARM64 ISO from [its download page](https://www.microsoft.com/software-download/windows11arm64); the link expires, so save the file. The first install downloads the virtio-win drivers and builds about 9 GB of installer media once per ISO. The install makes an administrator (`terra`, or the name `--user USERNAME` gives) with automatic login; `terrarium run` prints its random password once, and `--password -` asks for one instead. Pull the ISO once (the name `terrarium images` then lists is the one the commands below start):
 
 ```
-terrarium pull ~/Downloads/Win11_Arm64.iso
+terrarium pull ~/Downloads/Windows11_Client_arm64_en-us_26300_9457.iso
 ```
 
-**Install.**
+### Make `windows11-base`, interactively
+
+`windows11-base` is Windows installed and through its setup phase, with the account, automatic login, and the helper, and nothing else: the base other layers start from, as `macos-27.2-base` is for macOS. Making it takes two runs, each in a window: the install, then Windows' first boot.
+
+**1. Install.**
 
 ```
-terrarium run Win11 --install windows \
-  --save win-root
+terrarium run Windows11_Client --install windows \
+  --memory 4096 --save windows11-base
 ```
 
-The window shows the installer, which types its own commands. When it finishes (about 4 minutes), it shuts the VM down, the window closes, and `--save` saves the root layer `win-root` in the layer store. Then go through Windows' setup phase once, and save the result as a child:
+1. The window shows the firmware, then Windows Setup's boot. Leave the keyboard and mouse alone for the first minute and a half: terrarium types a few spaces (to boot from the installer), then Shift+F10 (about 62 s in, opening a command prompt over Setup's first screen), then `C:\install.cmd` (about 70 s in).
+2. The command prompt shows the install script working: it finds the Professional edition, applies it to the disk, adds the virtio drivers, and makes the disk bootable. It takes about 4 minutes, then shuts the VM down.
+3. The window closes and `--save` saves the root layer `windows11-base`. A step that failed shows the end of the install's log instead, and nothing is saved.
+
+The root layer boots without the ISO, but Windows has not yet set itself up.
+
+**2. Set it up, once.**
 
 ```
-terrarium run win-root \
-  --tweak edge-quiet \
-  --tweak no-sleep \
-  --tweak no-lock \
-  --save win
+terrarium run windows11-base --continue --memory 4096
 ```
 
-1. The first boot takes about 3 minutes and restarts once by itself, then shows Microsoft's license page.
-2. Press Accept, and wait for the desktop. The tweaks hide Edge's first-run experience and turn off sleep, the lock screen, and the screen saver once the guest's helper answers, which Windows starts after setup, so press Accept within ten minutes, or `terrarium` stops the VM with an error. That applies when the install did not have `--accept-license`; with it, the setup phase showed no license page in testing, and the ten minutes are only how long `start` waits for the helper.
-3. Shut Windows down from its Start menu; the window closes and the layer `win` is saved.
-4. From then on, `terrarium run win` skips that phase, and `win-root` stays as it was, a base for other children.
+1. The first boot takes about 3 minutes, shows *Getting ready*, and restarts once by itself.
+2. It stops at Microsoft's license page; reading it and pressing *Accept* is your agreement to Microsoft's terms. (An install with `--accept-license` agreed already and shows no page.)
+3. Windows logs in as the account and shows the desktop. The helper starts at that logon; from another terminal, `terrarium wait ID` (the ID `terrarium ps` lists) prints `ready` once it answers.
+4. Shut Windows down from its Start menu. The window closes, and `--continue` saves the run back into `windows11-base`, so the base is set up and its chain does not grow.
 
-**Interactive, ephemeral.** Run the finished layer and close the window:
+From then on, `terrarium run windows11-base` starts at the desktop. Give each use its own layer rather than changing the base: `--ephemeral` (or no option, and *Stop Without Committing*) discards the work, and `--save NAME` keeps it as a child.
+
+**3. Optionally, a quiet child.** Tweaks that hide Edge's first-run experience and turn off sleep, the lock screen, and the screen saver, kept apart from the base:
 
 ```
-terrarium run win
+terrarium run windows11-base --memory 4096 \
+  --tweak edge-quiet --tweak no-sleep --tweak no-lock \
+  --save windows11-quiet
+```
+
+The tweaks run once the helper answers; shut Windows down from its Start menu, and the window closes and saves `windows11-quiet`, a child of `windows11-base`.
+
+**If it stalls.** A window that stays on the Windows logo with no spinner for more than a few minutes during step 1 is the hang recorded in [DEVELOPMENT.md](../DEVELOPMENT.md#open); close the window, which discards the install. During step 2, closing the window before the desktop appears saves an unfinished setup into the base, so let it finish, or start over from step 1.
+
+### Use it
+
+**Interactive, ephemeral.** Run the base and close the window:
+
+```
+terrarium run windows11-base --memory 4096
 ```
 
 Nothing you do is kept: the VM writes to a delta of its own, which is discarded when the VM stops. If the guest wrote to its disk, closing asks first, and *Stop Without Committing* (Command-D) confirms the discard.
 
-**Interactive, persistent.** Give `--save` to keep what you do, which saves a child of `win` and leaves it unchanged:
+**Interactive, persistent.** Give `--save` to keep what you do, which saves a child and leaves the base unchanged:
 
 ```
-terrarium run win --save win-work
+terrarium run windows11-base --memory 4096 --save win-work
 ```
 
 Closing the window saves the layer `win-work`. Without the flag, choose *Commit…* (now) or *Commit When VM Stops…* from the *File* menu, or *Commit…* in the closing sheet. A `--tweak` passed to `run` applies as soon as the helper answers, rather than after you have started working. To keep working in `win-work` itself, use `--continue` (or `--clone` for a sibling); see [Layers](layers.md).
 
-**Headless.**
+**Headless.** The same layers, driven by commands:
 
 ```
-id=$(terrarium start Win11 --install windows --accept-license \
-       --save win-root)
-while terrarium ps | grep -q $id; do sleep 10; done
-id=$(terrarium start win-root \
-       --tweak edge-quiet \
-       --tweak no-sleep \
-       --tweak no-lock --save win)
-terrarium exec $id shutdown /s /t 0
-while terrarium ps | grep -q $id; do sleep 10; done
-id=$(terrarium start win --ephemeral)
+id=$(terrarium start Windows11_Client --install windows \
+       --accept-license --memory 4096 --save windows11-base)
+terrarium wait $id --down --timeout 1800
+id=$(terrarium start windows11-base --continue --memory 4096)
 terrarium wait $id --timeout 900
-terrarium exec $id cmd /c ver
+terrarium exec $id shutdown /s /t 0
+while terrarium ps | grep -q $id; do sleep 5; done
+id=$(terrarium start windows11-base --memory 4096 \
+       --tweak edge-quiet --tweak no-sleep --tweak no-lock \
+       --save windows11-quiet)
+terrarium exec $id shutdown /s /t 0
+while terrarium ps | grep -q $id; do sleep 5; done
 ```
 
-1. The installer shuts the VM down when it finishes (about 4 minutes), which is when `--save` saves the root layer `win-root`, which boots without the ISO.
-2. That layer still has Windows' long "setting up" phase ahead of it: its first boot takes about 3 minutes and restarts once by itself. The second `terrarium start` does that phase once.
-3. Its `--tweak`s (`edge-quiet`, `no-sleep`, and `no-lock`) hide Edge's first-run experience and turn sleep, the lock screen, and the screen saver off. `terrarium start` returns once the guest's helper has answered and the tweaks have run, which is also when the saved layer has them.
-4. The second `--save` saves the result as `win` after a clean shutdown, so the layer you hand off for quick tests or interactive use starts without the wait.
-5. `terrarium exec` runs as the account (`terra` unless `--user` says otherwise), elevated, in the auto-logon session.
-
-With `--accept-license`, terrarium accepts Microsoft's terms for that install and says so; without it, Windows stops at its license page, and you press Accept with `terrarium shot $id > screen.png` and `terrarium click $id 866,656` (coordinates are pixels of the `terrarium shot` image).
+1. `--accept-license` is your agreement to Microsoft's terms for this install, and terrarium says so; without it, the setup run stops at the license page, which you press with `terrarium shot $id > screen.png` and `terrarium click $id 866,656` (coordinates are pixels of the `terrarium shot` image).
+2. The installer shuts the VM down when it finishes, which is when `--save` saves `windows11-base`.
+3. The `--continue` run is Windows' setup phase; `terrarium wait` returns once the helper answers at the desktop, and the shutdown saves it back into the base.
+4. `terrarium start` with `--tweak` returns once the tweaks have run; the shutdown saves `windows11-quiet`.
+5. After a shutdown, the loop waits for the VM to stop, which is when its save is written; `terrarium wait --down` would return sooner, once the helper stops answering. (After the install, which has no helper, `wait --down` waits for the stop.)
+6. `terrarium exec` runs as the account (`terra` unless `--user` says otherwise), elevated, in the automatic-login session.
 
 How `--install windows` works, and what it took, is in [core/recipes/windows/README.md](../core/recipes/windows/README.md).
 
