@@ -356,5 +356,59 @@ check("--crop refuses a negative corner, a side under 16, and a wrong count",
 check("a frame of another shape is fitted with bars, centered", Recorder.fit(CGSize(width: 1000, height: 500), in: CGSize(width: 1000, height: 1000)) == CGRect(x: 0, y: 250, width: 1000, height: 500))
 check("a frame of the same shape fills the output", Recorder.fit(CGSize(width: 2048, height: 1536), in: CGSize(width: 1024, height: 768)) == CGRect(x: 0, y: 0, width: 1024, height: 768))
 
+// MARK: FAT volumes a guest wrote, read in-process
+
+/// A raw disk of one FAT volume, made as a recipe's media are, holding the files given.
+func fatImage(_ fs: String, size: String, files: [String: Data]) -> URL? {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("fat-\(UUID().uuidString)")
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let image = dir.appendingPathComponent("b.img")
+    let mount = dir.appendingPathComponent("m")
+    try? FileManager.default.createDirectory(at: mount, withIntermediateDirectories: true)
+    guard (try? runProgram("/usr/sbin/diskutil", ["image", "create", "blank", "--fs", fs, "--volumeName", "TERRARIUM", "--size", size, "--format", "RAW", image.path])) != nil,
+          let attached = try? Attached.attach(image, mountPoint: mount) else { return nil }
+    for (name, data) in files { FileManager.default.createFile(atPath: mount.appendingPathComponent(name).path, contents: data) }
+    Attached.eject(attached)
+    return image
+}
+
+let log = Data((1...20000).map { "line \($0)\n" }.joined().utf8)
+for (fs, size) in [("FAT16", "128m"), ("FAT32", "600m")] {
+    guard let image = fatImage("MS-DOS", size: size, files: ["install.log": log, "install.ok": Data("ok\r\n".utf8)]),
+          let volume = try? FATVolume(image: image) else { check("\(fs): an image is made and read", false); continue }
+    check("\(fs): it is read as \(fs)", volume.fat32 == (fs == "FAT32"))
+    check("\(fs): a file of many clusters is read whole", (try? volume.file("install.log")) == log)
+    check("\(fs): a name matches in any case", (try? volume.file("INSTALL.OK")) == Data("ok\r\n".utf8))
+    if case .success(nil) = Result(catching: { try volume.file("other.txt") }) { check("\(fs): a missing file is nil", true) } else { check("\(fs): a missing file is nil", false) }
+    check("\(fs): a file is cut at the limit", (try? volume.file("install.log", limit: 100))?.map(\.count) == 100)
+    try? FileManager.default.removeItem(at: image.deletingLastPathComponent())
+}
+if let image = fatImage("MS-DOS", size: "600m", files: ["install.log": log]), let handle = try? FileHandle(forUpdating: image) {
+    // Point the FAT32 entries of clusters 3 on at cluster 3, so any chain through them loops, finding the FAT from the boot sector.
+    let gpt = [UInt8]((try? Data(contentsOf: image, options: .alwaysMapped))!.prefix(1 << 20))
+    let entries = Int(gpt[512 + 72]) | Int(gpt[512 + 73]) << 8
+    let start = (Int(gpt[entries * 512 + 32]) | Int(gpt[entries * 512 + 33]) << 8 | Int(gpt[entries * 512 + 34]) << 16) * 512
+    try? handle.seek(toOffset: UInt64(start))
+    let boot = [UInt8]((try? handle.read(upToCount: 512)) ?? Data())
+    let fat = start + (Int(boot[14]) | Int(boot[15]) << 8) * 512
+    try? handle.seek(toOffset: UInt64(fat + 3 * 4))
+    try? handle.write(contentsOf: Data((0..<100_000).flatMap { _ in [UInt8(3), 0, 0, 0] }))
+    try? handle.close()
+    // A file's size bounds what is read, so the loop ends; the bytes are not the file's.
+    let looped = try? FATVolume(image: image).file("install.log")
+    check("a cluster chain that loops ends", looped.flatMap { $0 } != log)
+    try? FileManager.default.removeItem(at: image.deletingLastPathComponent())
+}
+if let image = fatImage("MS-DOS", size: "128m", files: [:]), let handle = try? FileHandle(forUpdating: image) {
+    try? handle.truncate(atOffset: 1 << 20)
+    try? handle.close()
+    check("a truncated volume is refused", (try? FATVolume(image: image)) == nil)
+    try? FileManager.default.removeItem(at: image.deletingLastPathComponent())
+}
+let notFAT = FileManager.default.temporaryDirectory.appendingPathComponent("notfat-\(UUID().uuidString)")
+FileManager.default.createFile(atPath: notFAT.path, contents: Data(count: 1 << 20))
+check("a disk of zeros is not FAT", (try? FATVolume(image: notFAT)) == nil)
+try? FileManager.default.removeItem(at: notFAT)
+
 print("\n\(failures) failure(s)")
 exit(failures == 0 ? 0 : 1)

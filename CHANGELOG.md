@@ -22,6 +22,9 @@
 * Alpine's helper service is supervised, so a helper that exits is started
   again and its port is not left for another program
 * a helper's instance ID is accepted only as 16 hex digits
+* to check a Windows install's result, the Mac mounted the boot disk the guest
+  had written, handing its file system to the Mac's drivers; terrarium now
+  reads `install.ok` and `install.log` from it in-process
 * a `--password` given to `start` (over MCP too) was an argument of the VM's
   process for its whole life, where `/bin/ps` showed it to every account on the
   Mac; that process now reads it from a file only you can read, and removes it

@@ -635,15 +635,15 @@ public final class Owner: NSObject, VZVirtualMachineDelegate {
             if log.contains(line) { return true }
             return installFailed(log: log)
         case .file(let media, let marker, let logName):
-            let mount = directory.appendingPathComponent("check", isDirectory: true)
-            guard (try? FileManager.default.createDirectory(at: mount, withIntermediateDirectories: false)) != nil,
-                  let handle = try? Attached.attach(media, mountPoint: mount, readOnly: true) else {
+            // The guest wrote this disk, so it is read in-process, never mounted.
+            // `try?` would flatten "no marker" into "unreadable", so the two are told apart here.
+            guard let volume = try? FATVolume(image: media), case .success(let found) = Result(catching: { try volume.file(marker) }) else {
                 note("terrarium: cannot read the install's result; assuming it finished")
                 return true
             }
-            defer { Attached.eject(handle) }
-            if FileManager.default.fileExists(atPath: mount.appendingPathComponent(marker).path) { return true }
-            return installFailed(log: (try? String(contentsOf: mount.appendingPathComponent(logName), encoding: .utf8)) ?? "")
+            if found != nil { return true }
+            let log: Data? = try? volume.file(logName)
+            return installFailed(log: String(decoding: log ?? Data(), as: UTF8.self))
         }
     }
 

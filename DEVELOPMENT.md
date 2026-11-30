@@ -52,9 +52,10 @@ CI skips a push or pull request that changes only documentation (Markdown, SVG, 
 
 ### Open
 
+* **Windows installs hang at the boot logo** (found 2026-11-30): the installer stops at the Windows logo, with no spinner, from 20 s on, with 4 or 8 GiB, with this build and 0.5.0's, and with the installer media cached on 2026-11-06 that made `windows11-root` on 2026-11-10. The Mac moved to macOS 27.2.1 on 2026-11-26, the likely cause. Installed layers still boot. Until it is found, the new FAT reader for the install's result, the `icacls` line in `SetupComplete.cmd`, and `install.cmd`'s failure checks are untested in a real install.
+
 From the security audit:
 
-* **The Windows install's result is read by mounting the guest's boot disk** (medium): the host mounts a file system the guest wrote, and reads `install.log`, which could be a symlink. Read the FAT volume in-process, or report the result on the console as the Alpine install does.
 * **A small image can fill the disk** (low): a qcow2's tables can point every cluster at one data cluster, and `.xz` and `.gz` expand too; `pull` should check free space.
 * **A crafted Windows ISO crashes or stalls media building** (low): a WIM offset with its top bit set traps, and the edition regex is quadratic on unclosed tags.
 * **The macOS install's SSH trusts any host key and the newest lease for the MAC** (low): a VM on the NAT network that spoofs the address gets the password. Pin the key on first use in `vms/<id>/`, and use `Networks.lease`'s unexpired, in-subnet lease.
