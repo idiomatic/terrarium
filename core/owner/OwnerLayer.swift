@@ -78,6 +78,7 @@ extension Owner {
             let partial = target.deletingLastPathComponent().appendingPathComponent(".\(target.lastPathComponent).partial.\(getpid())", isDirectory: true)
             try? manager.removeItem(at: partial)
             do {
+                try Paths.makePrivateDirectory(partial)
                 try manager.createDirectory(at: partial.appendingPathComponent(LayerManifest.chainDirectory), withIntermediateDirectories: true)
                 for (index, file) in chain.enumerated() {
                     try Pull.cloneOrCopy(file.url, to: partial.appendingPathComponent(LayerManifest.chainDirectory).appendingPathComponent(file.name(at: index)))

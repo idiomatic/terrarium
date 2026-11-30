@@ -35,6 +35,12 @@
 * a `--password` given to `start` (over MCP too) was an argument of the VM's
   process for its whole life, where `/bin/ps` showed it to every account on the
   Mac; that process now reads it from a file only you can read, and removes it
+* a layer saved into a shared directory (`/tmp`, `/Users/Shared`) was readable
+  by other accounts, and a symlink planted at its lock file's path made terrarium
+  create a file elsewhere; the bundle is now made for your account alone, and
+  lock files are not followed through symlinks
+* a support directory that terrarium made took the umask; it is now 0700
+* the control socket answers only your account's processes
 
 ## 0.5.0 (2026-11-23)
 

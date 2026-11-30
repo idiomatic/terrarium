@@ -6,7 +6,8 @@ import Foundation
 /// checked to be the one at the path, and taken again if it is not.
 func lockFile(_ path: String, _ operation: Int32) throws -> Int32? {
     while true {
-        let fd = open(path, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
+        // Not through a symlink, which another account could leave at a lock's path in a shared directory.
+        let fd = open(path, O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0o600)
         guard fd >= 0 else { throw CLIError.failure("cannot open \(path): \(String(cString: strerror(errno)))") }
         guard flock(fd, operation) == 0 else {
             let why = errno

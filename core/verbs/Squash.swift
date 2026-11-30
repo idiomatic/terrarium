@@ -29,6 +29,7 @@ enum Squash {
         let scratch = partial.appendingPathComponent("scratch", isDirectory: true)
         var attached: [Attached.Handle] = []
         do {
+            try Paths.makePrivateDirectory(partial)
             try manager.createDirectory(at: chainDirectory, withIntermediateDirectories: true)
             try manager.createDirectory(at: scratch, withIntermediateDirectories: true)
             // The base is the image at the chain's root, or the blank disk under a root layer.

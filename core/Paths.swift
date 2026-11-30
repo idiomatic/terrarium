@@ -27,5 +27,23 @@ public enum Paths {
     /// Named networks: each one's definition, `networks/NAME.json`, and while it is up, its holder's serialization and locks.
     static var networks: URL { child("networks") }
 
-    private static func child(_ name: String) -> URL { support.appendingPathComponent(name, isDirectory: true) }
+    /// Made, when missing, for this account alone (0700): it holds guests' disks, layers, and passwords. One that exists is
+    /// left as it is.
+    private nonisolated(unsafe) static var made: URL?
+
+    private static func child(_ name: String) -> URL {
+        if made != support {
+            try? FileManager.default.createDirectory(at: support, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            made = support
+        }
+        return support.appendingPathComponent(name, isDirectory: true)
+    }
+
+    /// Makes a layer's partial bundle beside its target for this account alone, refusing anything already at its path (as
+    /// another account could put there in a shared directory), so what is cloned into it is readable by this account only.
+    static func makePrivateDirectory(_ url: URL) throws {
+        guard mkdir(url.path, 0o700) == 0 else {
+            throw CLIError.failure("cannot make \(url.path): \(String(cString: strerror(errno)))")
+        }
+    }
 }

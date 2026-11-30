@@ -58,11 +58,9 @@ From the security audit:
 
 * **The macOS install's SSH trusts any host key and the newest lease for the MAC** (low): a VM on the NAT network that spoofs the address gets the password. Pin the key on first use in `vms/<id>/`, and use `Networks.lease`'s unexpired, in-subnet lease.
 * **Guest-controlled files grow without limit** (low): `console.log`, `logs` (read whole), and `get`.
-* **Saving into a world-writable directory** (low): the partial bundle's name is predictable and its files 0644, and lock files are opened without `O_NOFOLLOW`.
-* **The support directory takes the umask** (low): fine under `~/Library` (0700), not under a shared `TERRARIUM_SUPPORT`; make it 0700.
 * **Guest text reaches the terminal unfiltered** (low): strip control characters from the error and log text terrarium prints itself; `exec` output stays raw.
 * **CI** (low): actions pinned by tag, not commit; no `permissions:` block; Zig from Homebrew, unpinned.
-* **Hardening**: the control socket could check `getpeereid`; the extracted virtio-win drivers are not checked again after their ISO's hash; the Alpine install's `echo` of the password should be `printf`.
+* **Hardening**: the extracted virtio-win drivers are not checked again after their ISO's hash; the Alpine install's `echo` of the password should be `printf`.
 
 From the documentation audit:
 

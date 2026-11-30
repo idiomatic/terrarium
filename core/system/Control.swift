@@ -84,6 +84,13 @@ final class ControlServer {
         source.setEventHandler {
             let client = accept(listening, nil, nil)
             guard client >= 0 else { return }
+            // Only this account's processes: the 0700 directory already keeps others out, and this keeps it so if it
+            // is ever opened.
+            var uid: uid_t = 0, gid: gid_t = 0
+            guard getpeereid(client, &uid, &gid) == 0, uid == getuid() else {
+                Darwin.close(client)
+                return
+            }
             DispatchQueue.global().async {
                 let request = ControlServer.readRequest(client)
                 DispatchQueue.main.async { handler(request, Reply(client)) }
