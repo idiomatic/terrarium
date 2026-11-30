@@ -32,9 +32,13 @@ let leases = """
     lease=0x3
 }
 """
-check("a lease is found by MAC address, written with leading zeros", MacHelperInstall.leaseAddress(mac: "0a:0b:0c:0d:0e:0f", text: leases) == "192.168.64.7")
-check("the last lease for a MAC address wins", MacHelperInstall.leaseAddress(mac: "a:b:c:d:e:f", text: leases) == "192.168.64.7")
-check("an unknown MAC address has no lease", MacHelperInstall.leaseAddress(mac: "aa:bb:cc:dd:ee:ff", text: leases) == nil)
+let epoch = Date(timeIntervalSince1970: 0)
+check("a lease is found by MAC address, written with leading zeros", Networks.lease(mac: "0a:0b:0c:0d:0e:0f", subnet: nil, text: leases, now: epoch) == "192.168.64.7")
+check("the newest lease for a MAC address wins", Networks.lease(mac: "a:b:c:d:e:f", subnet: nil, text: leases, now: epoch) == "192.168.64.7")
+check("an unknown MAC address has no lease", Networks.lease(mac: "aa:bb:cc:dd:ee:ff", subnet: nil, text: leases, now: epoch) == nil)
+check("an expired lease is not used", Networks.lease(mac: "a:b:c:d:e:f", subnet: nil, text: leases, now: Date(timeIntervalSince1970: 3)) == nil)
+check("a lease whose address is not IPv4 is not used", Networks.lease(mac: "a:b:c:d:e:f", subnet: nil, text: leases.replacingOccurrences(of: "192.168.64.7", with: "x -oProxyCommand=y"), now: epoch) == "192.168.64.5")
+check("control characters in a guest's text are shown as ?", printable("a\u{1b}]52;c;x\u{07}b\tc\nd") == "a?]52;c;x?b\tc\nd")
 
 // MARK: WIM edition index
 
@@ -395,6 +399,26 @@ do {
     check("an image that would leave too little free space is refused while it is written", refused)
 } catch {
     check("a sparse writer", false, error)
+}
+
+// MARK: a guest's console log
+
+do {
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent("console-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: url) }
+    FileManager.default.createFile(atPath: url.path, contents: Data("earlier boot\n".utf8))
+    let console = try ConsoleLog(appendingTo: try FileHandle(forWritingTo: url), limit: 100)
+    for _ in 0..<10 { try console.input.write(contentsOf: Data(repeating: 0x78, count: 50)) }
+    try console.input.close()
+    var text = ""
+    for _ in 0..<50 {
+        text = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+        if text.hasSuffix("limit\n") { break }
+        Thread.sleep(forTimeInterval: 0.1)
+    }
+    check("a console log keeps what was there, and stops at its limit", text.hasPrefix("earlier boot\nxxx") && text.utf8.count == 100 + "\nterrarium: the console log stops here, at its limit\n".utf8.count, text.utf8.count)
+} catch {
+    check("a console log", false, error)
 }
 
 // MARK: FAT volumes a guest wrote, read in-process

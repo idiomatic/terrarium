@@ -368,7 +368,8 @@ enum Networks {
                 default: break
                 }
             }
-            guard hardware == wanted, let address, expires > now.timeIntervalSince1970 else { continue }
+            var parsed = in_addr()
+            guard hardware == wanted, let address, inet_pton(AF_INET, address, &parsed) == 1, expires > now.timeIntervalSince1970 else { continue }
             if let subnet, !contains(subnet, address) { continue }
             if best == nil || expires > best!.expires { best = (address, expires) }
         }

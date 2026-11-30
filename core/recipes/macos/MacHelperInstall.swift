@@ -4,7 +4,6 @@ import Foundation
 /// The address comes from the host's DHCP leases, by the guest's MAC address; the account's password answers SSH through
 /// `SSH_ASKPASS` and `sudo -S`, never on an argument list.
 enum MacHelperInstall {
-    static let leases = "/var/db/dhcpd_leases"
 
     /// Waits up to `timeout` seconds for the guest to come up, then installs and starts the helper.
     static func run(mac: String, account: MacPlan.Account, helper: Data, in directory: URL, timeout: TimeInterval = 1500) throws {
@@ -12,7 +11,7 @@ enum MacHelperInstall {
         var address: String?
         while address == nil {
             guard Date() < deadline else { throw CLIError.failure("the macOS guest never got a network address") }
-            address = leaseAddress(mac: mac)
+            address = Networks.lease(mac: mac, subnet: nil)
             if address == nil { Thread.sleep(forTimeInterval: 3) }
         }
         note("the macOS guest is at \(address!); waiting for Remote Login")
@@ -23,7 +22,8 @@ enum MacHelperInstall {
         defer { try? FileManager.default.removeItem(at: askpass) }
         let environment = ["SSH_ASKPASS": askpass.path, "SSH_ASKPASS_REQUIRE": "force", "DISPLAY": ":0", "TERRARIUM_PASSWORD": account.password]
         let options = [
-            "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR",
+            // The guest's key, taken at the first connection, is required of every later one (the copy and the install).
+            "-o", "StrictHostKeyChecking=accept-new", "-o", "UserKnownHostsFile=\(directory.appendingPathComponent("known_hosts").path)", "-o", "LogLevel=ERROR",
             "-o", "PreferredAuthentications=password,keyboard-interactive", "-o", "PubkeyAuthentication=no",
             "-o", "NumberOfPasswordPrompts=1", "-o", "ConnectTimeout=10",
         ]
@@ -52,27 +52,6 @@ enum MacHelperInstall {
         _ = try ssh("sudo -S -p '' sh /tmp/terrarium-install.sh \(account.username) && rm -f /tmp/terrarium-helper /tmp/terrarium-helper.plist /tmp/terrarium-install.sh",
                     input: Data((account.password + "\n").utf8))
         note("the helper is running in the macOS guest")
-    }
-
-    /// The IP address leased to a MAC address, from the host's DHCP leases: blocks of `key=value` lines, with `hw_address`
-    /// written as `1,a:b:c:d:e:f` (octets without leading zeros).
-    static func leaseAddress(mac: String, text: String? = nil) -> String? {
-        guard let text = text ?? (try? String(contentsOfFile: leases, encoding: .utf8)) else { return nil }
-        func octets(_ s: String) -> [Int] { s.split(separator: ":").compactMap { Int($0, radix: 16) } }
-        let wanted = octets(mac)
-        var found: String?
-        for block in text.components(separatedBy: "}") {
-            var address: String?
-            var hardware: [Int] = []
-            for line in block.split(separator: "\n") {
-                let parts = line.trimmingCharacters(in: .whitespaces).split(separator: "=", maxSplits: 1).map(String.init)
-                guard parts.count == 2 else { continue }
-                if parts[0] == "ip_address" { address = parts[1] }
-                if parts[0] == "hw_address" { hardware = octets(String(parts[1].split(separator: ",").last ?? "")) }
-            }
-            if hardware == wanted, let address { found = address }
-        }
-        return found
     }
 
     private static let plist = """

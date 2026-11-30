@@ -8,6 +8,14 @@ public enum CLIError: Error {
     case notImplemented(String)
 }
 
+/// TEXT without control characters other than tab and newline, each shown as `?`: for text a guest wrote (an error from
+/// its helper, an install's log) that terrarium prints itself, so it cannot send the terminal escape sequences.
+public func printable(_ text: String) -> String {
+    String(String.UnicodeScalarView(text.unicodeScalars.map { scalar in
+        scalar == "\t" || scalar == "\n" || scalar.properties.generalCategory != .control ? scalar : "?"
+    }))
+}
+
 extension CLIError {
     public var message: String {
         switch self {

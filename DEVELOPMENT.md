@@ -54,13 +54,11 @@ CI skips a push or pull request that changes only documentation (Markdown, SVG, 
 
 * **Windows installs hang at the boot logo** (found 2026-11-30): the installer stops at the Windows logo, with no spinner, from 20 s on, with 4 or 8 GiB, with this build and 0.5.0's, and with the installer media cached on 2026-11-06 that made `windows11-root` on 2026-11-10. The Mac moved to macOS 27.2.1 on 2026-11-26, the likely cause. Installed layers still boot. Until it is found, the new FAT reader for the install's result, the `icacls` line in `SetupComplete.cmd`, and `install.cmd`'s failure checks are untested in a real install.
 
+* **The `ubuntu-26.04.1-base` layer's helper does not answer** (found 2026-11-30): the guest boots to its console login, but its helper never answers, with this build and with the one before; a layer made by `--provision cloud-init` from that image needs a look.
+
 From the security audit:
 
-* **The macOS install's SSH trusts any host key and the newest lease for the MAC** (low): a VM on the NAT network that spoofs the address gets the password. Pin the key on first use in `vms/<id>/`, and use `Networks.lease`'s unexpired, in-subnet lease.
-* **Guest-controlled files grow without limit** (low): `console.log`, `logs` (read whole), and `get`.
-* **Guest text reaches the terminal unfiltered** (low): strip control characters from the error and log text terrarium prints itself; `exec` output stays raw.
 * **CI** (low): actions pinned by tag, not commit; no `permissions:` block; Zig from Homebrew, unpinned.
-* **Hardening**: the extracted virtio-win drivers are not checked again after their ISO's hash; the Alpine install's `echo` of the password should be `printf`.
 
 From the documentation audit:
 

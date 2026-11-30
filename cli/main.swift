@@ -9,7 +9,7 @@ if let path = ProcessInfo.processInfo.environment["TERRARIUM_SUPPORT"], !path.is
 Backend.windowFactory = makeRunWindow
 
 func fail(_ message: String, code: Int32) -> Int32 {
-    FileHandle.standardError.write(Data("terrarium: \(message)\n".utf8))
+    FileHandle.standardError.write(Data("terrarium: \(printable(message))\n".utf8))
     return code
 }
 

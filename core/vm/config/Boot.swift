@@ -185,9 +185,8 @@ func makeConfiguration(disk: DiskImage, directory: URL, plan: Plan = Plan(), res
     if !FileManager.default.fileExists(atPath: log.path) { FileManager.default.createFile(atPath: log.path, contents: nil) }
     let serial = VZVirtioConsoleDeviceSerialPortConfiguration()
     // Appended to: a Windows guest that resets gets a new VM over the same directory, and its earlier boots stay in the log.
-    let handle = try FileHandle(forWritingTo: log)
-    try handle.seekToEnd()
-    serial.attachment = VZFileHandleSerialPortAttachment(fileHandleForReading: nil, fileHandleForWriting: handle)
+    // The guest writes as much as it likes, so its output passes through a pipe and the log stops at its limit.
+    serial.attachment = VZFileHandleSerialPortAttachment(fileHandleForReading: nil, fileHandleForWriting: try ConsoleLog(appendingTo: FileHandle(forWritingTo: log)).input)
     config.serialPorts = [serial]
 
     try config.validate()
@@ -209,4 +208,43 @@ func networkDevices(_ plan: Plan) -> [VZNetworkDeviceConfiguration] {
 extension Plan {
     /// The chain's layer files, which stack over the base (an image at the chain's start is the base itself).
     var layerURLs: [URL] { chain.filter { !$0.isImage }.map(\.url) }
+}
+
+/// A guest's console output, drained from a pipe into its log, which stops at `limit`. Each one is held for the process's
+/// life: a pipe freed while its guest runs would stop being drained, and a guest whose console blocks stops booting.
+final class ConsoleLog: @unchecked Sendable {
+    static let limit: UInt64 = 64 << 20
+    private nonisolated(unsafe) static var all: [ConsoleLog] = []
+
+    private let pipe = Pipe()
+    private let log: FileHandle
+    private var size: UInt64
+    private let limit: UInt64
+
+    /// The end the guest writes to.
+    var input: FileHandle { pipe.fileHandleForWriting }
+
+    init(appendingTo log: FileHandle, limit: UInt64 = ConsoleLog.limit) throws {
+        self.log = log
+        self.limit = limit
+        size = try log.seekToEnd()
+        pipe.fileHandleForReading.readabilityHandler = { [self] reading in
+            let data = reading.availableData
+            guard !data.isEmpty else {
+                reading.readabilityHandler = nil
+                try? self.log.close()
+                return
+            }
+            append(data)
+        }
+        Self.all.append(self)
+    }
+
+    private func append(_ data: Data) {
+        guard size < limit else { return }
+        let kept = data.prefix(Int(limit - size))
+        try? log.write(contentsOf: kept)
+        size += UInt64(kept.count)
+        if size >= limit { try? log.write(contentsOf: Data("\nterrarium: the console log stops here, at its limit\n".utf8)) }
+    }
 }

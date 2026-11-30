@@ -41,6 +41,14 @@
   lock files are not followed through symlinks
 * a support directory that terrarium made took the umask; it is now 0700
 * the control socket answers only your account's processes
+* a guest's text in an error (a helper's error, an install's log) could send
+  the terminal escape sequences; control characters now print as `?`
+* a guest could grow its console log, or a file `get` copied out, until the
+  Mac's disk was full; the log stops at 64 MiB, and `get` stops while 2 GiB
+  are still free
+* the macOS install's SSH took any host key and the last lease for the guest's
+  MAC address; it now takes the newest unexpired IPv4 lease and keeps the key
+  from its first connection for the rest
 
 ## 0.5.0 (2026-11-23)
 

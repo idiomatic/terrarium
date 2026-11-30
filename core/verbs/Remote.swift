@@ -256,21 +256,18 @@ public enum Remote {
         try readStatus(fd)
         // The file appears whole or not at all.
         let partial = destination.appendingPathExtension("terrarium-partial")
-        guard FileManager.default.createFile(atPath: partial.path, contents: nil) else { throw CLIError.failure("cannot write \(destination.path)") }
-        let output = try FileHandle(forWritingTo: partial)
+        // Through the writer `pull` uses, which stops before the guest's file fills the Mac's disk.
+        let output = try SparseWriter(partial)
         var total = 0
         var finished = false
-        defer {
-            try? output.close()
-            if !finished { try? FileManager.default.removeItem(at: partial) }
-        }
+        defer { if !finished { try? FileManager.default.removeItem(at: partial) } }
         while let frame = HelperProtocol.readFrame(fd) {
             switch frame.kind {
             case HelperProtocol.dataKind:
-                try output.write(contentsOf: frame.payload)
+                try output.write(frame.payload)
                 total += frame.payload.count
             case HelperProtocol.exit:
-                try output.close()
+                try output.finish()
                 guard rename(partial.path, destination.path) == 0 else {
                     throw CLIError.failure("cannot write \(destination.path): \(String(cString: strerror(errno)))")
                 }

@@ -648,7 +648,7 @@ public final class Owner: NSObject, VZVirtualMachineDelegate {
     }
 
     private func installFailed(log: String) -> Bool {
-        let tail = log.split(whereSeparator: \.isNewline).suffix(15).joined(separator: "\n")
+        let tail = printable(log.split(whereSeparator: \.isNewline).suffix(15).joined(separator: "\n"))
         note(tail.isEmpty ? "terrarium: the install did not finish, and it left no log" : "terrarium: the install did not finish; the end of its log:\n" + tail)
         return false
     }

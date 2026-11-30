@@ -47,7 +47,7 @@ rm -rf /mnt/etc/terrarium || fail "cannot remove the recipe's files"
 install -D -m 755 "$STATE/terrarium-helper" /mnt/usr/local/bin/terrarium-helper || fail "cannot install the helper"
 install -D -m 755 "$STATE/terrarium-helper.initd" /mnt/etc/init.d/terrarium-helper || fail "cannot install the helper's service"
 ln -sf /etc/init.d/terrarium-helper /mnt/etc/runlevels/default/terrarium-helper || fail "cannot enable the helper's service"
-echo "root:$(cat "$STATE/password")" | chroot /mnt chpasswd || fail "cannot set the root password"
+printf 'root:%s\n' "$(cat "$STATE/password")" | chroot /mnt chpasswd || fail "cannot set the root password"
 # setup-alpine leaves root without a password; make sure it has one now.
 grep -q '^root:[^:!*][^:]*:' /mnt/etc/shadow || fail "root has no password"
 umount /mnt || fail "cannot unmount $root"
