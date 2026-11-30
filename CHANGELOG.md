@@ -49,6 +49,8 @@
 * the macOS install's SSH took any host key and the last lease for the guest's
   MAC address; it now takes the newest unexpired IPv4 lease and keeps the key
   from its first connection for the rest
+* CI pins its actions by commit and its Zig by checksum, and its token is
+  read-only except where it publishes a release
 
 ## 0.5.0 (2026-11-23)
 

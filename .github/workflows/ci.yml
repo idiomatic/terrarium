@@ -9,6 +9,10 @@ on:
   pull_request:
     paths-ignore: ['**.md', '**.svg', 'docs/**']
 
+# Each job gets only what it needs; the release job adds its own.
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -18,13 +22,19 @@ jobs:
     # macOS 27 on Apple silicon: the host's minimum (see AGENTS.md).
     runs-on: xcode-27
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Install Zig
+        # A pinned release, checked against its published SHA-256, so the released binary's toolchain is known.
+        env:
+          ZIG: zig-aarch64-macos-0.17.1
+          ZIG_SHA256: 75f1bc7a1e9852f17ec9a0c1895f767c4ec56d46bc8a834920eece1d0359dd8d
         run: |
-          brew install zig
-          zig version
-          zig version | awk -F. '{ exit !($1 > 0 || $2 >= 17) }'
+          curl -fsSL -o "$RUNNER_TEMP/zig.tar.xz" "https://ziglang.org/download/0.17.1/$ZIG.tar.xz"
+          echo "$ZIG_SHA256  $RUNNER_TEMP/zig.tar.xz" | shasum -a 256 -c
+          tar -xJf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/$ZIG" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/$ZIG/zig" version
 
       - name: Build
         run: zig build
@@ -47,7 +57,7 @@ jobs:
           tar -czf "dist/${name}.tar.gz" -C zig-out/bin terrarium
           (cd dist && shasum -a 256 "${name}.tar.gz" > "${name}.tar.gz.sha256")
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: startsWith(github.ref, 'refs/tags/v')
         with:
           name: dist
@@ -61,9 +71,9 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: dist
           path: dist

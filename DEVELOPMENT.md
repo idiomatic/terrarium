@@ -36,7 +36,7 @@ Set `TERRARIUM_SUPPORT` to a temporary directory to keep a test's images, layers
 2. Rename the changelog's Unreleased section to `X.Y.Z (DATE)`; the release's notes are that section, and a tag without one fails.
 3. Commit, tag `vX.Y.Z`, and push both. CI checks the tag against the version, builds, tests, and publishes `terrarium-vX.Y.Z-macos-aarch64.tar.gz` with its SHA-256.
 
-CI skips a push or pull request that changes only documentation (Markdown, SVG, and `docs/`), and with it the docs check, so run `zig build test` before pushing one. A tag push always runs.
+CI skips `zig build` and `zig build test` for a push or pull request that changes only documentation (Markdown, SVG, and `docs/`); [docs.yml](.github/workflows/docs.yml) still checks the docs' links and the tweaks' catalog. A tag push always runs.
 
 ## Next
 
@@ -58,12 +58,11 @@ CI skips a push or pull request that changes only documentation (Markdown, SVG, 
 
 From the security audit:
 
-* **CI** (low): actions pinned by tag, not commit; no `permissions:` block; Zig from Homebrew, unpinned.
 
 From the documentation audit:
 
 * **Walkthroughs that fail**: [docs/linux.md](docs/linux.md) and [docs/verbs.md](docs/verbs.md) name a layer `alpine`, a prefix of the image's name, which is refused; [docs/windows.md](docs/windows.md) and [core/README.md](core/README.md) leave out `VM`; [docs/macos.md](docs/macos.md)'s `shutdown` needs `sudo`; [docs/verbs.md](docs/verbs.md)'s `--provision alpine` layer of a live ISO has no helper.
-* **Stale or wrong statements**: [README.md](README.md) still says VNC has no authentication, lists no `combustion`, and lacks "How it was made"; [DEVELOPMENT.md](DEVELOPMENT.md) says docs-only pushes skip the docs check; [docs.yml](.github/workflows/docs.yml) runs on pushes to `main` only, not every push; [ui/README.md](ui/README.md)'s menus are incomplete; [tools/README.md](tools/README.md) polls `exec` instead of `wait`; the specifications index misses Combustion and vmnet.
+* **Stale or wrong statements**: [README.md](README.md) still says VNC has no authentication, lists no `combustion`, and lacks "How it was made"; [ui/README.md](ui/README.md)'s menus are incomplete; [tools/README.md](tools/README.md) polls `exec` instead of `wait`; the specifications index misses Combustion and vmnet.
 * **[AGENTS.md](AGENTS.md) contradicted by the code**, where the code is wrong: a flag given twice is accepted; MCP `args: null` is refused; `key` refuses `ctrl++`, which `Input` accepts; `ps` shows `tweaking TWEAK` before the helper answers. Where the spec is: both Linux tweaks "after any others"; the CPU and memory defaults; VirtioFS, unused; `Remote.exec`, now `Remote.stream`; `nocloud-password`; a newer layer `version`; the flush note only for guests given a helper; nocloud's two misreads from 12; MCP's integer and array types; what `zig build test` runs.
 * **Unstated in [AGENTS.md](AGENTS.md)**: exit codes and `help`; `start`'s time limits; `--tweak`'s 10-minute wait and its rerun after a Windows reset; `rmi` of an image a VM uses (a later commit fails); key names; `pull`'s HTTPS upgrade; `get`'s partial file; `network`'s other lock files.
 * **Spec trivia and repeats**: passwords "printed once" in four places, `--accept-license` in three; `__serve`'s argument list, overlay colors, and Send Key items belong in READMEs.
