@@ -46,6 +46,13 @@ public enum HelperProtocol {
     }
 
     /// Reads one whole frame, header included, or nil at end of stream; a frame over the limit is an error frame instead.
+    /// An exit frame's status: four bytes, big-endian; nil when malformed.
+    static func exitCode(_ payload: Data) -> Int32? {
+        guard payload.count == 4 else { return nil }
+        let bytes = [UInt8](payload)
+        return Int32(bitPattern: UInt32(bytes[0]) << 24 | UInt32(bytes[1]) << 16 | UInt32(bytes[2]) << 8 | UInt32(bytes[3]))
+    }
+
     static func readFrame(_ fd: Int32) -> (kind: UInt8, payload: Data, raw: Data)? {
         guard let header = readExactly(fd, 5) else { return nil }
         let length = Int(header[1]) << 24 | Int(header[2]) << 16 | Int(header[3]) << 8 | Int(header[4])
@@ -152,54 +159,64 @@ public enum HelperProtocol {
         reply.send(frame(error, Data("the guest's helper closed the connection".utf8)))
     }
 
-    /// Runs `argv` in the guest and relays the helper's frames to `reply` until the command ends.
-    /// If the client goes away the connection closes, and the helper kills the command.
-    /// A command still running after `timeout` seconds is killed the same way: `timedOut` is sent as standard error, then
-    /// the exit status 124.
+    /// Relays a command's answer to a client: `ok` once the command is sent (else the error), then the helper's frames
+    /// as they come, ending at an exit or error frame. A client that hangs up ends the command. Blocks; call it off the
+    /// main queue.
     static func relayExec(_ argv: [String], over connection: VZVirtioSocketConnection, to reply: Reply,
                           timeout: TimeInterval? = nil, timedOut: String = "") {
+        defer { reply.finish() }
+        let problem = execFrames(argv, over: connection, timeout: timeout, timedOut: timedOut, hangup: reply.fd,
+                                 started: { reply.send(ok()) }, each: { _, _, raw in reply.send(raw) })
+        if let problem { reply.send(failed(problem)) }
+    }
+
+    /// Runs a command in the guest and hands each frame of its answer to `each` (its kind, payload, and bytes) until an
+    /// exit or error frame, or until `each` returns false. Outlasting `timeout` gives `timedOut` on standard error and an
+    /// exit of 124; a helper that closes the connection gives an error frame. `hangup`, when given, is a descriptor whose
+    /// turning readable ends the command (a client that hung up). Returns why the command could not be sent, else nil,
+    /// having called `started` first. Blocks; call it off the main queue.
+    static func execFrames(_ argv: [String], over connection: VZVirtioSocketConnection, timeout: TimeInterval?, timedOut: String,
+                           hangup: Int32?, started: () -> Void, each: (UInt8, Data, Data) -> Bool) -> String? {
         let limit = timeout.map { Date().addingTimeInterval($0) }
         let fd = connection.fileDescriptor
-        defer {
-            connection.close()
-            reply.finish()
+        defer { connection.close() }
+        guard let json = try? JSONSerialization.data(withJSONObject: ["argv": argv]), writeAll(fd, frame(exec, json)) else {
+            return "cannot send the command to the guest"
         }
-        guard let json = try? JSONSerialization.data(withJSONObject: ["argv": argv]),
-              writeAll(fd, frame(exec, json)) else {
-            reply.send(failed("cannot send the command to the guest"))
-            return
-        }
-        reply.send(ok())
+        started()
+        func synthesized(_ kind: UInt8, _ payload: Data) { _ = each(kind, payload, frame(kind, payload)) }
         func expire() {
-            reply.send(frame(stderr, Data(timedOut.utf8)))
-            reply.send(frame(exit, Data([0, 0, 0, 124])))
+            synthesized(stderr, Data(timedOut.utf8))
+            synthesized(exit, Data([0, 0, 0, 124]))
         }
         while true {
             // The client sends nothing after its request, so its socket turning readable means it hung up.
-            var watch = [pollfd(fd: fd, events: Int16(POLLIN), revents: 0), pollfd(fd: reply.fd, events: Int16(POLLIN), revents: 0)]
+            var watch = [pollfd(fd: fd, events: Int16(POLLIN), revents: 0)]
+            if let hangup { watch.append(pollfd(fd: hangup, events: Int16(POLLIN), revents: 0)) }
             let wait = limit.map { Int32(max(0, min($0.timeIntervalSinceNow * 1000, Double(Int32.max)))) } ?? -1
-            let ready = poll(&watch, 2, wait)
-            if ready == 0 { return expire() }
+            let ready = poll(&watch, nfds_t(watch.count), wait)
+            if ready == 0 { expire(); return nil }
             if ready < 0 {
                 if errno == EINTR { continue }
-                reply.send(frame(error, Data("cannot wait for the guest's helper: \(String(cString: strerror(errno)))".utf8)))
-                return
+                synthesized(error, Data("cannot wait for the guest's helper: \(String(cString: strerror(errno)))".utf8))
+                return nil
             }
-            if watch[1].revents != 0 { return }
+            if watch.count > 1, watch[1].revents != 0 { return nil }
             // A frame that has begun must arrive within the time left, so a stalled guest cannot hold the call past it.
             if let limit {
                 let left = max(limit.timeIntervalSinceNow, 0.001)
                 var timeout = timeval(tv_sec: Int(left), tv_usec: Int32((left - left.rounded(.down)) * 1_000_000))
                 setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
             }
-            guard let (kind, _, raw) = readFrame(fd) else {
-                if let limit, limit.timeIntervalSinceNow <= 0 { return expire() }
+            guard let (kind, payload, raw) = readFrame(fd) else {
+                if let limit, limit.timeIntervalSinceNow <= 0 { expire(); return nil }
                 break
             }
-            guard reply.send(raw) else { return }
-            if kind == exit || kind == error { return }
+            guard each(kind, payload, raw) else { return nil }
+            if kind == exit || kind == error { return nil }
         }
-        reply.send(frame(error, Data("the guest's helper closed the connection".utf8)))
+        synthesized(error, Data("the guest's helper closed the connection".utf8))
+        return nil
     }
 }
 

@@ -6,11 +6,11 @@ How terrarium is built, tested, and released, and what comes next. The requireme
 
 When each routine task was last done, and the commit it looked at, so the next covers what came after.
 
-| Task | Done | Commit | Notes |
+| Task | Scope | Last done | Commit |
 | --- | --- | --- | --- |
-| Code review | 2026-11-23 | `8f49127` | All the code (about 13,000 lines), in five parts; 66 findings (4 high, about 25 medium), fixed through `bf7a333`, one finding mistaken (`LayerLock.isFree` is used); those left are under [Open](#open) |
-| Security audit | 2026-11-30 | `36b3abb` | All the code, in three parts (the host's parsing of guest and image bytes; local access, secrets, and CI; the guest helper and recipes); its one high finding fixed in `7256995`, the rest under [Open](#open) |
-| Documentation audit | 2026-11-30 | `36b3abb` | [AGENTS.md](AGENTS.md) against the code, and every other doc; findings under [Open](#open) |
+| Code review | All the code (about 13,000 lines), in five parts against [AGENTS.md](AGENTS.md) | 2026-11-23 | `8f49127` |
+| Security audit | All the code, in three parts: the host's parsing of guest and image bytes; local access, secrets, and CI; the guest helper and recipes | 2026-11-30 | `36b3abb` |
+| Documentation audit | [AGENTS.md](AGENTS.md) against the code, and every other doc | 2026-11-30 | `36b3abb` |
 
 ## Building
 
@@ -53,18 +53,7 @@ CI skips `zig build` and `zig build test` for a push or pull request that change
 ### Open
 
 * **Windows installs hang at the boot logo** (found 2026-11-30): the installer stops at the Windows logo, with no spinner, from 20 s on, with 4 or 8 GiB, with this build and 0.5.0's, and with the installer media cached on 2026-11-06 that made `windows11-root` on 2026-11-10. The Mac moved to macOS 27.2.1 on 2026-11-26, the likely cause. Installed layers still boot. Until it is found, the new FAT reader for the install's result, the `icacls` line in [SetupComplete.cmd](core/recipes/windows/SetupComplete.cmd), and [install.cmd](core/recipes/windows/install.cmd)'s failure checks are untested in a real install.
-
 * **The `ubuntu-26.04.1-base` layer's helper does not answer** (found 2026-11-30): the guest boots to its console login, but its helper never answers, with this build and with the one before; a layer made by `--provision cloud-init` from that image needs a look.
-
-From the security audit:
-
-
-From the documentation audit:
-
-* **Code rules**: `--tweak` and the pre-commit flush pass helper frames to themselves over a `socketpair`, and option values stay strings, parsed again where used (no serialization within a process); owner requests are dictionaries read field by field; the helper's tests start raw threads, not `std.Io` tasks.
-
-From earlier:
-
 * **A VM still starting, taken for a dead one** (from the code review): a directory under `vms/` with no `info.json` yet is removed after 5 s. The processes `start` spawns no longer sweep, which closes the case reported; deciding liveness by a lock the owner holds from the start would close it for good.
 * **A macOS guest's commands can inherit a connection** (from the code review): macOS has no `accept4`, so a command the helper spawns between another connection's `accept` and its close-on-exec can hold that connection open, hiding its host's hang-up.
 * **A helper that crashes mid-`put` leaves its partial file** (from the code review): partial names are unique per put (`<path>.terrarium-partial.<instance>.<n>`), so nothing reuses or removes one a crashed helper left.

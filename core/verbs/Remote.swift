@@ -33,10 +33,7 @@ public enum Remote {
         }
         let line = String(decoding: try JSONSerialization.data(withJSONObject: request), as: UTF8.self)
         var limit: Int?
-        if inv.verb.name == "exec", let text = inv.values["timeout"] {
-            guard let seconds = Int(text), seconds > 0 else { throw CLIError.usage("--timeout must be a positive number of seconds") }
-            limit = seconds
-        }
+        if inv.verb.name == "exec" { limit = inv.integers["timeout"] }
         let fd = try controlConnect(Runtime.socketPath(info.id), line, timeout: 0)
         // Closing the connection kills the command and all it started, as a client that goes away does. A cut from another
         // thread (a timer, a cancel) acts only while the descriptor is still this connection's, never after it is closed.
@@ -135,7 +132,7 @@ public enum Remote {
         let down = inv.flags.contains("down")
         let reboot = inv.flags.contains("reboot")
         guard !(down && reboot) else { throw CLIError.usage("--down and --reboot cannot be combined") }
-        let limit = inv.values["timeout"].flatMap { Int($0) } ?? 600
+        let limit = inv.integers["timeout"] ?? 600
         guard limit > 0 else { throw CLIError.usage("--timeout must be a positive number of seconds") }
         let deadline = Date().addingTimeInterval(TimeInterval(limit))
         var answered = false
@@ -285,22 +282,22 @@ public enum Remote {
 
     /// A human-speed option in milliseconds, from 1 to `limit`; nil when not given.
     static func humanSpeed(_ inv: Invocation, _ name: String, limit: Int) throws -> Int? {
-        guard let text = inv.values[name] else { return nil }
-        guard let ms = Int(text), (1...limit).contains(ms) else { throw CLIError.usage("--\(name) must be from 1 to \(limit) milliseconds") }
+        guard let ms = inv.integers[name] else { return nil }
+        guard (1...limit).contains(ms) else { throw CLIError.usage("--\(name) must be from 1 to \(limit) milliseconds") }
         return ms
     }
 
     /// `--hold MS`, `--down`, or `--up`, at most one: how long to hold a key or button, or only to press or release it.
     static func holdRequest(_ inv: Invocation) throws -> [String: Any] {
         let phases = ["down", "up"].filter { inv.flags.contains($0) }
-        guard phases.count + (inv.values["hold"] == nil ? 0 : 1) <= 1 else { throw CLIError.usage("--hold, --down, and --up are alternatives") }
+        guard phases.count + (inv.integers["hold"] == nil ? 0 : 1) <= 1 else { throw CLIError.usage("--hold, --down, and --up are alternatives") }
         if let hold = try humanSpeed(inv, "hold", limit: 60_000) { return ["hold": hold] }
         return phases.first.map { ["phase": $0] } ?? [:]
     }
 
     /// `record`'s request, checked here: `--stop` alone, or a new file's absolute path with the options.
     static func recordRequest(_ inv: Invocation) throws -> [String: Any] {
-        let options = ["fps", "max-seconds", "crop"].filter { inv.values[$0] != nil } + (inv.flags.contains("clicks") ? ["clicks"] : [])
+        let options = ["fps", "max-seconds", "crop"].filter { inv.has($0) } + (inv.flags.contains("clicks") ? ["clicks"] : [])
         if inv.flags.contains("stop") {
             guard inv.values["path"] == nil, options.isEmpty else { throw CLIError.usage("record --stop takes no PATH or other options") }
             return ["stop": true]
@@ -314,9 +311,9 @@ public enum Remote {
         guard FileManager.default.fileExists(atPath: parent.path, isDirectory: &isDirectory), isDirectory.boolValue else {
             throw CLIError.failure("no such directory: \(parent.path)")
         }
-        let fps = inv.values["fps"].flatMap { Int($0) } ?? 10
+        let fps = inv.integers["fps"] ?? 10
         guard (1...30).contains(fps) else { throw CLIError.usage("--fps must be from 1 to 30") }
-        let maxSeconds = inv.values["max-seconds"].flatMap { Int($0) } ?? 600
+        let maxSeconds = inv.integers["max-seconds"] ?? 600
         guard (1...86_400).contains(maxSeconds) else { throw CLIError.usage("--max-seconds must be from 1 to 86400") }
         var request: [String: Any] = ["path": url.path, "fps": fps, "maxSeconds": maxSeconds, "clicks": inv.flags.contains("clicks")]
         if let text = inv.values["crop"] {

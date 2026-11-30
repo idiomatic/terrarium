@@ -410,8 +410,8 @@ fn waitFor(pid: posix.pid_t) c_int {
 fn testExchange(request_kind: u8, request: []const u8, data: []const []const u8, replies: *std.ArrayList(Frame), arena: std.mem.Allocator) !void {
     var fds: [2]c_int = undefined;
     try std.testing.expect(c.socketpair(c.AF.UNIX, c.SOCK.STREAM, 0, &fds) == 0);
-    const thread = try std.Thread.spawn(.{}, serve, .{ std.testing.io, fds[1] });
-    defer thread.join();
+    var task = try std.testing.io.concurrent(serve, .{ std.testing.io, fds[1] });
+    defer task.await(std.testing.io);
     defer _ = c.close(fds[0]);
     try writeFrame(fds[0], request_kind, request);
     for (data) |chunk| try writeFrame(fds[0], protocol.data_kind, chunk);
@@ -464,23 +464,23 @@ test "concurrent puts to one path leave one of the files whole" {
     // As `main` chooses it, since it names the partial files.
     instance = protocol.newInstance(.{ 0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef });
     var hosts: [2]c_int = undefined;
-    var threads: [2]std.Thread = undefined;
-    for (&hosts, &threads) |*host, *thread| {
+    var tasks: [2]std.Io.Future(void) = undefined;
+    for (&hosts, &tasks) |*host, *task| {
         var fds: [2]c_int = undefined;
         try std.testing.expect(c.socketpair(c.AF.UNIX, c.SOCK.STREAM, 0, &fds) == 0);
         host.* = fds[0];
-        thread.* = try std.Thread.spawn(.{}, serve, .{ std.testing.io, fds[1] });
+        task.* = try std.testing.io.concurrent(serve, .{ std.testing.io, fds[1] });
         try writeFrame(host.*, protocol.put_kind, json);
     }
     // Their data interleaves: each sends a first part, then each the rest.
     const parts = [2][2][]const u8{ .{ "aaaa", "aaaa" }, .{ "bbbbbbbbbbbb", "bbbbbbbbbbbb" } };
     for (0..2) |part| for (hosts, parts) |host, file| try writeFrame(host, protocol.data_kind, file[part]);
-    for (hosts, threads) |host, thread| {
+    for (hosts, &tasks) |host, *task| {
         try writeFrame(host, protocol.data_kind, "");
         const answer = try readFrame(arena, host);
         try std.testing.expectEqual(protocol.exit_kind, answer.kind);
         _ = c.close(host);
-        thread.join();
+        task.await(std.testing.io);
     }
     const file = c.open(path_z, .{ .ACCMODE = .RDONLY }, @as(c.mode_t, 0));
     try std.testing.expect(file >= 0);
@@ -495,12 +495,12 @@ test "a host that hangs up kills a command that closed its output" {
     try std.testing.expect(c.socketpair(c.AF.UNIX, c.SOCK.STREAM, 0, &fds) == 0);
     // As the helper does for its connections, so the command does not hold the host's end open.
     for (fds) |end| closeOnExec(end);
-    const thread = try std.Thread.spawn(.{}, serve, .{ std.testing.io, fds[1] });
+    var task = try std.testing.io.concurrent(serve, .{ std.testing.io, fds[1] });
     try writeFrame(fds[0], protocol.exec_kind, "{\"argv\": [\"sh\", \"-c\", \"exec >&- 2>&-; sleep 20\"]}");
     const started = std.Io.Clock.awake.now(std.testing.io);
     try std.testing.io.sleep(.fromMilliseconds(500), .awake);
     _ = c.close(fds[0]);
-    thread.join();
+    task.await(std.testing.io);
     const took = started.durationTo(std.Io.Clock.awake.now(std.testing.io));
     try std.testing.expect(took.toMilliseconds() < 5000);
 }

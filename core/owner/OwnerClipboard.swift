@@ -79,29 +79,4 @@ extension Owner {
             }
         }
     }
-
-    /// A `clipboard` request: `{"verb": "clipboard", "action": "get"}`, or `"set"` with `"text"`. A get answers with the text,
-    /// a set with `typed` when the text was typed and nothing otherwise.
-    func runClipboard(_ body: [String: Any], _ reply: Reply) {
-        switch body["action"] as? String {
-        case "get":
-            getClipboard { result in
-                switch result {
-                case .success(let text): reply(ok(Data(text.utf8)))
-                case .failure(let error): reply(failed(error.message))
-                }
-            }
-        case "set":
-            guard let text = body["text"] as? String else { return reply(failed("clipboard set needs text")) }
-            setClipboard(text, typing: true) { result in
-                switch result {
-                case .success(.typed): reply(ok(Data("typed".utf8)))
-                case .success(.helper): reply(ok())
-                case .failure(let error): reply(failed(error.message))
-                }
-            }
-        default:
-            reply(failed("clipboard needs an action, get or set"))
-        }
-    }
 }

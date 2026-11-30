@@ -3,7 +3,10 @@ import Foundation
 /// A parsed command line: values by parameter or option name, flags, and passthrough arguments.
 public struct Invocation {
     public let verb: Verb
+    /// Text and choice values; whole numbers and points are in `integers` and `points`, parsed once where they came in.
     public var values: [String: String] = [:]
+    public var integers: [String: Int] = [:]
+    public var points: [String: Point] = [:]
     public var flags: Set<String> = []
     /// The values of repeatable options, in the order given.
     public var lists: [String: [String]] = [:]
@@ -11,29 +14,57 @@ public struct Invocation {
 
     public init(verb: Verb) { self.verb = verb }
 
-    public func point(_ name: String) -> (x: Int, y: Int)? {
-        guard let v = values[name] else { return nil }
-        let p = v.split(separator: ",").compactMap { Int($0) }
-        return p.count == 2 ? (p[0], p[1]) : nil
+    public func point(_ name: String) -> (x: Int, y: Int)? { points[name].map { ($0.x, $0.y) } }
+
+    /// Whether a value was given for NAME, of any kind.
+    public func has(_ name: String) -> Bool { values[name] != nil || integers[name] != nil || points[name] != nil }
+
+    /// Parses TEXT, given for NAME, by its kind, and keeps it as that type.
+    public mutating func set(_ name: String, _ text: String, _ kind: Kind, _ label: String) throws {
+        switch try Value(text, kind, label) {
+        case .text(let string): values[name] = string
+        case .integer(let n): integers[name] = n
+        case .point(let p): points[name] = p
+        }
     }
 }
 
-public func checkValue(_ value: String, _ kind: Kind, _ label: String) throws {
-    switch kind {
-    case .text:
-        break
-    case .integer:
-        guard let n = Int(value), n > 0 else { throw CLIError.usage("\(label): expected a positive whole number, got '\(value)'") }
-    case .point:
-        let p = value.split(separator: ",", omittingEmptySubsequences: false)
-        guard p.count == 2, p.allSatisfy({ Int($0) != nil }) else {
-            throw CLIError.usage("\(label): expected two integers like 10,20, got '\(value)'")
-        }
-    case .choice(let allowed):
-        guard allowed.contains(value) else {
-            throw CLIError.usage("\(label): expected one of \(allowed.joined(separator: ", ")), got '\(value)'")
+/// An `X,Y` pair of whole numbers.
+public struct Point: Equatable, Sendable {
+    public let x: Int
+    public let y: Int
+}
+
+/// An argument's value, parsed by its kind.
+public enum Value: Equatable {
+    case text(String)
+    case integer(Int)
+    case point(Point)
+
+    public init(_ text: String, _ kind: Kind, _ label: String) throws {
+        switch kind {
+        case .text:
+            self = .text(text)
+        case .integer:
+            guard let n = Int(text), n > 0 else { throw CLIError.usage("\(label): expected a positive whole number, got '\(text)'") }
+            self = .integer(n)
+        case .point:
+            let p = text.split(separator: ",", omittingEmptySubsequences: false).compactMap { Int($0) }
+            guard p.count == 2 else { throw CLIError.usage("\(label): expected two integers like 10,20, got '\(text)'") }
+            self = .point(Point(x: p[0], y: p[1]))
+        case .choice(let allowed):
+            guard allowed.contains(text) else {
+                throw CLIError.usage("\(label): expected one of \(allowed.joined(separator: ", ")), got '\(text)'")
+            }
+            self = .text(text)
         }
     }
+}
+
+/// A repeatable option's value, which is text (`--tweak`, `--network`, `--reserve`).
+public func listItem(_ text: String, _ kind: Kind, _ label: String) throws -> String {
+    guard case .text(let string) = try Value(text, kind, label) else { throw CLIError.usage("\(label): expected text") }
+    return string
 }
 
 /// Refuses a chord `key` would refuse, by the parse `key` itself uses, so the two cannot disagree.
@@ -64,9 +95,8 @@ public func invocation(_ verb: Verb, arguments: [String: Any]) throws -> Invocat
             throw CLIError.usage("missing \(p.name)")
         }
         let string = try text(value, p.name)
-        try checkValue(string, p.kind, p.name)
         if p.name == "chord" { try checkChord(string) }
-        inv.values[p.name] = string
+        try inv.set(p.name, string, p.kind, p.name)
     }
     for o in verb.options {
         unknown.remove(o.name)
@@ -76,15 +106,9 @@ public func invocation(_ verb: Verb, arguments: [String: Any]) throws -> Invocat
             if on { inv.flags.insert(o.name) }
         } else if o.repeatable {
             guard let list = value as? [Any] else { throw CLIError.usage("\(o.name): expected a list of strings") }
-            inv.lists[o.name] = try list.map {
-                let string = try text($0, o.name)
-                try checkValue(string, o.kind, o.name)
-                return string
-            }
+            inv.lists[o.name] = try list.map { try listItem(try text($0, o.name), o.kind, o.name) }
         } else {
-            let string = try text(value, o.name)
-            try checkValue(string, o.kind, o.name)
-            inv.values[o.name] = string
+            try inv.set(o.name, try text(value, o.name), o.kind, o.name)
         }
     }
     if verb.passthrough != nil { unknown.remove("args") }

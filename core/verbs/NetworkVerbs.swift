@@ -95,7 +95,7 @@ enum NetworkVerbs {
     static func addr(_ inv: Invocation) throws -> String {
         let info = try Runtime.resolve(inv.values["vm"]!)
         let network = inv.values["network"] ?? "nat"
-        let limit = inv.values["timeout"].flatMap { Int($0) } ?? 60
+        let limit = inv.integers["timeout"] ?? 60
         guard let mac = info.macs?[network] else {
             if network == "nat" { throw CLIError.failure("VM \(info.id) has no NAT address on record (it was started by an earlier terrarium)") }
             throw CLIError.failure("VM \(info.id) is not on network \(network)")
@@ -147,7 +147,7 @@ enum NetworkVerbs {
         var exec = Invocation(verb: verb)
         exec.values["vm"] = info.id
         exec.values["command"] = argv[0]
-        exec.values["timeout"] = String(timeout)
+        exec.integers["timeout"] = timeout
         exec.rest = Array(argv.dropFirst())
         var output = Data()
         guard let status = try? Remote.stream(exec, sink: { stream, data in if stream == .stdout { output.append(data) } }), status == 0 else { return nil }

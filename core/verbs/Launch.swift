@@ -60,7 +60,7 @@ public enum Launch {
         }
         let keepDelta = clone != nil || continues
         let save: SaveChoice = ephemeral ? .ephemeral : saveAs.map { .child(LayerStore.location($0)) } ?? clone.map { .sibling(LayerStore.location($0)) } ?? .unsaid
-        let resources = Resources(memoryMB: inv.values["memory"].flatMap { Int($0) }, cpus: inv.values["cpus"].flatMap { Int($0) },
+        let resources = Resources(memoryMB: inv.integers["memory"], cpus: inv.integers["cpus"],
                                   density: inv.flags.contains("retina") ? .retina : .standard)
         try resources.check()
         let password = inv.values["password"]
@@ -88,10 +88,10 @@ public enum Launch {
             }
         }
         var diskGB: Int?
-        if let text = inv.values["disk"] {
+        if let size = inv.integers["disk"] {
             guard let least = install?.defaultDiskGB else { throw CLIError.usage("--disk applies to --install") }
             guard !onLayer else { throw CLIError.usage("--disk sets the size when installing; an installed system keeps its own") }
-            guard let size = Int(text), (least...Recipe.maxDiskGB).contains(size) else {
+            guard (least...Recipe.maxDiskGB).contains(size) else {
                 throw CLIError.usage("--disk must be a whole number of GB from \(least) to \(Recipe.maxDiskGB) for --install \(install!.rawValue)")
             }
             diskGB = size

@@ -375,17 +375,18 @@ public final class Owner: NSObject, VZVirtualMachineDelegate {
         DispatchQueue.main.async { [self] in ui?.vmReplaced() }
     }
 
-    /// Requests are one JSON object per line, `{"verb": ..., ...}`.
-    func handle(_ request: String, _ reply: Reply) {
-        guard let body = (try? JSONSerialization.jsonObject(with: Data(request.utf8))) as? [String: Any],
-              let verb = body["verb"] as? String else {
-            return reply(failed("malformed request"))
+    /// Requests are one JSON object per line, `{"verb": ..., ...}`, parsed into an `OwnerRequest` before anything is done.
+    func handle(_ line: String, _ reply: Reply) {
+        let request: OwnerRequest
+        do {
+            request = try OwnerRequest(line)
+        } catch {
+            return reply(failed(error.message))
         }
-        switch verb {
-        case "stop":
+        switch request {
+        case .stop:
             stopAndExit(reply: reply.callAsFunction)
-        case "exec":
-            guard let argv = body["argv"] as? [String], !argv.isEmpty else { return reply(failed("no command given")) }
+        case .exec(let argv):
             guard let device = vm.socketDevices.first as? VZVirtioSocketDevice else { return reply(failed("the VM has no vsock device")) }
             device.__connect(toPort: HelperProtocol.port) { connection, _ in
                 guard let connection else {
@@ -393,7 +394,7 @@ public final class Owner: NSObject, VZVirtualMachineDelegate {
                 }
                 DispatchQueue.global().async { HelperProtocol.relayExec(argv, over: connection, to: reply) }
             }
-        case "helper", "helper-remember", "helper-baseline":
+        case .helper(let query):
             guard let device = vm.socketDevices.first as? VZVirtioSocketDevice else { return reply(failed("the VM has no vsock device")) }
             device.__connect(toPort: HelperProtocol.port) { connection, _ in
                 guard let connection else { return reply(failed("the guest's helper does not answer yet")) }
@@ -401,104 +402,126 @@ public final class Owner: NSObject, VZVirtualMachineDelegate {
                     guard let instance = HelperProtocol.instance(over: connection) else {
                         return reply(failed("the guest's helper does not answer yet"))
                     }
-                    // `helper-remember` also holds the instance as the one `wait --reboot` waits to see replaced, and
-                    // `helper-baseline` answers with the one held too.
                     DispatchQueue.main.async {
-                        if verb == "helper-remember" { self.helperBaseline = instance }
-                        reply(ok(Data((verb == "helper-baseline" ? "\(instance)\n\(self.helperBaseline)" : instance).utf8)))
+                        switch query {
+                        case .instance:
+                            reply(ok(Data(instance.utf8)))
+                        case .remember:
+                            // Held as the instance `wait --reboot` waits to see replaced.
+                            self.helperBaseline = instance
+                            reply(ok(Data(instance.utf8)))
+                        case .baseline:
+                            reply(ok(Data("\(instance)\n\(self.helperBaseline)".utf8)))
+                        }
                     }
                 }
             }
-        case "put", "get":
-            guard let path = body["path"] as? String, !path.isEmpty else { return reply(failed("\(verb) needs a path")) }
-            guard let device = vm.socketDevices.first as? VZVirtioSocketDevice else { return reply(failed("the VM has no vsock device")) }
+        case .put(let path, let mode):
             var message: [String: Any] = ["path": path]
-            if let mode = body["mode"] as? Int { message["mode"] = mode }
-            let request = (try? JSONSerialization.data(withJSONObject: message)) ?? Data()
-            device.__connect(toPort: HelperProtocol.port) { connection, _ in
-                guard let connection else {
-                    return reply(failed("the guest's helper is not reachable (vsock port \(HelperProtocol.port)); is it running?"))
-                }
-                DispatchQueue.global().async {
-                    if verb == "put" { HelperProtocol.relayPut(request, over: connection, to: reply) }
-                    else { HelperProtocol.relayGet(request, over: connection, to: reply) }
-                }
-            }
-        case "resize":
-            guard let size = body["size"] as? [Int], size.count == 2 else { return reply(failed("resize needs a size")) }
+            if let mode { message["mode"] = mode }
+            relayFile(message, reply) { HelperProtocol.relayPut($0, over: $1, to: reply) }
+        case .get(let path):
+            relayFile(["path": path], reply) { HelperProtocol.relayGet($0, over: $1, to: reply) }
+        case .resize(let width, let height):
             guard let display = vm.graphicsDevices.first?.displays.first else { return reply(failed("the VM has no display to resize")) }
             do {
-                try display.reconfigure(sizeInPixels: CGSize(width: size[0], height: size[1]))
+                try display.reconfigure(sizeInPixels: CGSize(width: width, height: height))
                 reply(ok())
             } catch {
                 reply(failed("the display cannot be resized: \(error.localizedDescription)"))
             }
-        case "record":
-            runRecord(body, reply)
-        case "tweak":
-            runTweak(body, reply)
-        case "clipboard":
-            runClipboard(body, reply)
-        case "commit":
-            // No mode is the shorthand: a sibling for a VM that keeps the layer's changes, else a child.
-            var mode: CommitMode?
-            if let text = body["mode"] as? String {
-                guard let parsed = CommitMode(rawValue: text) else { return reply(failed("unknown commit mode '\(text)'")) }
-                mode = parsed
-            }
-            let kept = plan.keepDelta != nil
-            switch mode {
-            case .ephemeral:
-                // Cancels a save scheduled at start or by an earlier commit; the VM's work is discarded when it stops.
-                scheduleSave(nil)
-                return reply(ok(Data("the VM's work will be discarded when it stops".utf8)))
-            case .save where kept:
-                return reply(failed("this VM started with --clone or --continue, so its delta already holds the layer's changes: use --clone or --continue, or the shorthand"))
-            case .clone where !kept, .continue where !kept:
-                return reply(failed("this VM did not start with --clone or --continue, so its delta lacks the layer's changes: it can be saved as a child (--save), not as \(mode!.rawValue)"))
-            case .save, .clone, .continue, nil: break
-            }
-            let named = mode == .continue ? plan.source?.path : body["path"] as? String
-            guard let path = named else { return reply(failed("commit needs a layer")) }
-            let target = URL(fileURLWithPath: path)
-            if body["onStop"] as? Bool == true {
-                do {
-                    try checkSaveTarget(target)
-                    scheduleSave(target)
-                    reply(ok(Data(target.path.utf8)))
-                } catch {
-                    reply(failed((error as? CLIError)?.message ?? "\(error)"))
-                }
-            } else if mode == .continue, continuesUnchanged(target) {
-                reply(ok(Data("\(target.path)\nunchanged: the VM has written nothing since it started or was last saved, so the layer was not replaced".utf8)))
-            } else {
-                saveLayer(to: target) { result in
-                    switch result {
-                    case .success(let url): reply(ok(Data(url.path.utf8)))
-                    case .failure(let error): reply(failed((error as? CLIError)?.message ?? "\(error)"))
-                    }
+        case .recordStart(let start):
+            startRecording(start, reply)
+        case .recordStop:
+            stopRecording(reply)
+        case .tweak(let name):
+            runTweak(name, reply)
+        case .clipboardGet:
+            getClipboard { result in
+                switch result {
+                case .success(let text): reply(ok(Data(text.utf8)))
+                case .failure(let error): reply(failed(error.message))
                 }
             }
-        case "info":
+        case .clipboardSet(let text):
+            setClipboard(text, typing: true) { result in
+                switch result {
+                case .success(.typed): reply(ok(Data("typed".utf8)))
+                case .success(.helper): reply(ok())
+                case .failure(let error): reply(failed(error.message))
+                }
+            }
+        case .commit(let mode, let path, let onStop):
+            commit(mode: mode, path: path, onStop: onStop, reply)
+        case .info:
             reply(ok(Data("\(info.id) \(info.state)".utf8)))
-        case "logs":
+        case .logs:
             reply(ok((try? Data(contentsOf: directory.appendingPathComponent("console.log"))) ?? Data()))
-        case "shot", "click", "move", "type", "key":
+        case .display(let display):
             guard let port = vnc?.port else { return reply(failed("the VM's display is not ready")) }
             // A guest redraws seconds after an input: a screenshot waits until a second has passed since the last one.
-            let settle = verb == "shot" ? max(0, Owner.settleTime - Date().timeIntervalSince(lastInput)) : 0
-            if verb != "shot" { lastInput = Date() }
+            let isShot = if case .shot = display { true } else { false }
+            let settle = isShot ? max(0, Owner.settleTime - Date().timeIntervalSince(lastInput)) : 0
+            if !isShot { lastInput = Date() }
             DispatchQueue.global().async { [self] in
                 if settle > 0 { Thread.sleep(forTimeInterval: settle) }
-                defer { if verb != "shot" { DispatchQueue.main.async { self.lastInput = Date() } } }
+                defer { if !isShot { DispatchQueue.main.async { self.lastInput = Date() } } }
                 do {
-                    reply(ok(try Display.perform(try DisplayRequest(verb: verb, body), port: port)))
+                    reply(ok(try Display.perform(display, port: port)))
                 } catch {
                     reply(failed((error as? CLIError)?.message ?? "\(error)"))
                 }
             }
-        default:
-            reply(failed("unknown request '\(verb)'"))
+        }
+    }
+
+    /// Passes a `put` or `get` to the guest's helper: MESSAGE is its request, and `relay` moves the file.
+    private func relayFile(_ message: [String: Any], _ reply: Reply, relay: @escaping (Data, VZVirtioSocketConnection) -> Void) {
+        guard let device = vm.socketDevices.first as? VZVirtioSocketDevice else { return reply(failed("the VM has no vsock device")) }
+        let request = (try? JSONSerialization.data(withJSONObject: message)) ?? Data()
+        device.__connect(toPort: HelperProtocol.port) { connection, _ in
+            guard let connection else {
+                return reply(failed("the guest's helper is not reachable (vsock port \(HelperProtocol.port)); is it running?"))
+            }
+            DispatchQueue.global().async { relay(request, connection) }
+        }
+    }
+
+    /// A `commit` request: MODE as the start options' words (nil, the shorthand), PATH the target, and ON_STOP to save when
+    /// the VM stops rather than now.
+    private func commit(mode: CommitMode?, path: String?, onStop: Bool, _ reply: Reply) {
+        let kept = plan.keepDelta != nil
+        switch mode {
+        case .ephemeral:
+            // Cancels a save scheduled at start or by an earlier commit; the VM's work is discarded when it stops.
+            scheduleSave(nil)
+            return reply(ok(Data("the VM's work will be discarded when it stops".utf8)))
+        case .save where kept:
+            return reply(failed("this VM started with --clone or --continue, so its delta already holds the layer's changes: use --clone or --continue, or the shorthand"))
+        case .clone where !kept, .continue where !kept:
+            return reply(failed("this VM did not start with --clone or --continue, so its delta lacks the layer's changes: it can be saved as a child (--save), not as \(mode!.rawValue)"))
+        case .save, .clone, .continue, nil: break
+        }
+        let named = mode == .continue ? plan.source?.path : path
+        guard let named else { return reply(failed("commit needs a layer")) }
+        let target = URL(fileURLWithPath: named)
+        if onStop {
+            do {
+                try checkSaveTarget(target)
+                scheduleSave(target)
+                reply(ok(Data(target.path.utf8)))
+            } catch {
+                reply(failed((error as? CLIError)?.message ?? "\(error)"))
+            }
+        } else if mode == .continue, continuesUnchanged(target) {
+            reply(ok(Data("\(target.path)\nunchanged: the VM has written nothing since it started or was last saved, so the layer was not replaced".utf8)))
+        } else {
+            saveLayer(to: target) { result in
+                switch result {
+                case .success(let url): reply(ok(Data(url.path.utf8)))
+                case .failure(let error): reply(failed((error as? CLIError)?.message ?? "\(error)"))
+                }
+            }
         }
     }
 

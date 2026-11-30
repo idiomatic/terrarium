@@ -55,8 +55,7 @@ extension Owner {
     }
 
     /// A `tweak` request: runs the tweak and relays the helper's frames, as `exec` does.
-    func runTweak(_ body: [String: Any], _ reply: Reply) {
-        guard let name = body["name"] as? String else { return reply(failed("tweak needs a name")) }
+    func runTweak(_ name: String, _ reply: Reply) {
         let script: Tweaks.Script
         do {
             let tweak = try Tweaks.resolve([name], for: guestOS)[0]
@@ -131,36 +130,28 @@ extension Owner {
     /// Runs a command in the guest and collects its output and exit status (124 after `timedOut` on standard error when it
     /// outlasts `timeout`). Blocks; call it off the main queue.
     static func collect(argv: [String], timeout: TimeInterval, timedOut: String, guest: GuestOS, over connection: VZVirtioSocketConnection) -> (status: Int32, output: String) {
-        var ends: [Int32] = [0, 0]
-        guard socketpair(AF_UNIX, SOCK_STREAM, 0, &ends) == 0 else { return (1, "cannot run the tweak: \(String(cString: strerror(errno)))\n") }
-        let reply = Reply(ends[0])
-        DispatchQueue.global().async {
-            HelperProtocol.relayExec(argv, over: connection, to: reply, timeout: timeout, timedOut: timedOut)
-        }
-        let fd = ends[1]
-        defer { close(fd) }
-        // The relay answers `ok` or `error: MESSAGE` and a newline, then frames.
-        var line = Data()
-        while let byte = readExactly(fd, 1), byte[0] != 0x0A { line.append(byte) }
-        let first = String(decoding: line, as: UTF8.self)
-        guard first == "ok" else { return (1, first.hasPrefix("error: ") ? String(first.dropFirst(7)) + "\n" : first + "\n") }
         var output = Data()
-        while let frame = HelperProtocol.readFrame(fd) {
-            switch frame.kind {
+        var status: Int32 = 1
+        var ended = false
+        let problem = HelperProtocol.execFrames(argv, over: connection, timeout: timeout, timedOut: timedOut, hangup: nil, started: {}) { kind, payload, _ in
+            switch kind {
             case HelperProtocol.stdout, HelperProtocol.stderr:
-                output.append(frame.payload)
+                output.append(payload)
+                return true
             case HelperProtocol.exit:
-                guard frame.payload.count == 4 else { return (1, String(decoding: output, as: UTF8.self)) }
-                let code = Int32(bitPattern: UInt32(frame.payload[0]) << 24 | UInt32(frame.payload[1]) << 16 | UInt32(frame.payload[2]) << 8 | UInt32(frame.payload[3]))
-                return (HelperProtocol.status(fromExit: code, guest: guest), String(decoding: output, as: UTF8.self))
+                if let code = HelperProtocol.exitCode(payload) { status = HelperProtocol.status(fromExit: code, guest: guest) }
+                ended = true
+                return false
             case HelperProtocol.error:
-                output.append(frame.payload)
-                return (1, String(decoding: output, as: UTF8.self))
+                output.append(payload)
+                output.append(0x0A)
+                return false
             default:
-                break
+                return true
             }
         }
-        return (1, String(decoding: output, as: UTF8.self) + "the helper closed the connection\n")
+        if let problem { return (1, problem + "\n") }
+        return (ended ? status : 1, String(decoding: output, as: UTF8.self))
     }
 
     /// Writes the notes, then stops the VM and ends the process with status 1. The pause lets a waiting `start` read them

@@ -28,20 +28,18 @@ func parse(_ verb: Verb, _ argv: [String]) throws -> Invocation {
                 continue
             }
             let value = try inline ?? next(argv, &i, "--\(name)")
-            try checkValue(value, opt.kind, "--\(name)")
             if opt.repeatable {
-                inv.lists[opt.name, default: []].append(value)
+                inv.lists[opt.name, default: []].append(try listItem(value, opt.kind, "--\(name)"))
             } else {
                 // Given twice, an option would quietly take its last value.
-                guard inv.values[opt.name] == nil else { throw CLIError.usage("--\(name) is given twice") }
-                inv.values[opt.name] = value
+                guard !inv.has(opt.name) else { throw CLIError.usage("--\(name) is given twice") }
+                try inv.set(opt.name, value, opt.kind, "--\(name)")
             }
         } else if positional < verb.positionals.count {
             let p = verb.positionals[positional]
             positional += 1
-            try checkValue(arg, p.kind, p.metavar)
             if p.name == "chord" { try checkChord(arg) }
-            inv.values[p.name] = arg
+            try inv.set(p.name, arg, p.kind, p.metavar)
             if positional == verb.positionals.count && verb.passthrough != nil { literal = true }
         } else if verb.passthrough != nil {
             inv.rest.append(arg)
