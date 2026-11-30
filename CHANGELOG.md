@@ -54,6 +54,9 @@
 
 ### Fixed
 
+* a Windows layer saved by shutting down from the Start menu held a hibernated
+  kernel (Fast Startup), and reset at the logo in a loop when started with
+  other memory; the install turns hibernation off
 * `rmi` removed an image a running VM had started from, whose commit then
   failed; it is refused until the VM stops
 * `help exec` put `--timeout` before VM, where `exec` does not take it
